@@ -1,4 +1,10 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
+
 import {
   Users,
   UserRound,
@@ -21,13 +27,9 @@ import {
 } from "lucide-react";
 
 import {
-  collection,
-  getDocs,
-  query,
-  where,
-} from "firebase/firestore";
+  consultarMoradoresDoCondominio,
+} from "@/auth/moradaApi";
 
-import { db } from "@/auth/firebase";
 import useAuth from "@/auth/AuthContext";
 
 /* =========================================================
@@ -43,9 +45,14 @@ function normalizarTexto(valor) {
 }
 
 function obterValor(...valores) {
-  return valores.find(
-    (valor) => valor !== undefined && valor !== null && String(valor).trim() !== ""
-  ) ?? "";
+  return (
+    valores.find(
+      (valor) =>
+        valor !== undefined &&
+        valor !== null &&
+        String(valor).trim() !== ""
+    ) ?? ""
+  );
 }
 
 function usuarioEhMorador(dados) {
@@ -57,7 +64,9 @@ function usuarioEhMorador(dados) {
   ];
 
   return perfis.some((perfil) =>
-    ["morador", "residente", "resident"].includes(normalizarTexto(perfil))
+    ["morador", "residente", "resident"].includes(
+      normalizarTexto(perfil)
+    )
   );
 }
 
@@ -73,8 +82,7 @@ function obterStatusMorador(dados) {
 
   const status = normalizarTexto(statusOriginal);
 
-  // Pendente tem prioridade sobre o campo ativo,
-  // pois um cadastro pendente pode estar com ativo = false.
+  // Pendente tem prioridade sobre o campo ativo.
   if (
     status.includes("pendente") ||
     status.includes("pending") ||
@@ -115,7 +123,9 @@ function formatarUnidade(bloco, apartamento) {
   if (bloco) partes.push(`Bloco ${bloco}`);
   if (apartamento) partes.push(`Apto ${apartamento}`);
 
-  return partes.length > 0 ? partes.join(" • ") : "Não informado";
+  return partes.length > 0
+    ? partes.join(" • ")
+    : "Não informado";
 }
 
 /* =========================================================
@@ -126,19 +136,26 @@ function StatusPill({ status }) {
   const configuracoes = {
     Ativo: {
       icone: CheckCircle2,
-      classe: "bg-emerald-400/10 text-emerald-300 border-emerald-300/20",
+      classe:
+        "bg-emerald-400/10 text-emerald-300 border-emerald-300/20",
     },
+
     Inativo: {
       icone: XCircle,
-      classe: "bg-rose-400/10 text-rose-300 border-rose-300/20",
+      classe:
+        "bg-rose-400/10 text-rose-300 border-rose-300/20",
     },
+
     Pendente: {
       icone: Clock3,
-      classe: "bg-amber-400/10 text-amber-200 border-amber-300/20",
+      classe:
+        "bg-amber-400/10 text-amber-200 border-amber-300/20",
     },
   };
 
-  const config = configuracoes[status] || configuracoes.Ativo;
+  const config =
+    configuracoes[status] || configuracoes.Ativo;
+
   const Icone = config.icone;
 
   return (
@@ -176,13 +193,17 @@ function CardResumo({
     >
       <div className="flex items-start justify-between gap-3">
         <div>
-          <p className="text-sm text-white/65">{titulo}</p>
+          <p className="text-sm text-white/65">
+            {titulo}
+          </p>
 
           <p className="mt-2 text-3xl font-semibold tracking-tight text-white">
             {quantidade}
           </p>
 
-          <p className="mt-1 text-xs text-white/45">{descricao}</p>
+          <p className="mt-1 text-xs text-white/45">
+            {descricao}
+          </p>
         </div>
 
         <div className="rounded-xl border border-white/10 bg-white/[0.07] p-3">
@@ -199,8 +220,6 @@ function CardResumo({
 
 export default function Cadastros() {
   const {
-    user,
-    condominioId,
     condominioNome,
     carregando: carregandoAuth,
   } = useAuth();
@@ -212,138 +231,85 @@ export default function Cadastros() {
   const [pesquisa, setPesquisa] = useState("");
   const [filtroStatus, setFiltroStatus] = useState("Todos");
 
-  const idCondominio = String(
-    condominioId ||
-      user?.condominio_id ||
-      user?.condominioId ||
-      ""
-  ).trim();
-
   /* =======================================================
-     BUSCAR MORADORES DO CONDOMÍNIO DO ADMINISTRADOR
+     BUSCAR MORADORES PELO WORKER AUTENTICADO
+
+     O Worker identifica o usuário e o condomínio pelo
+     perfil autenticado. O navegador não consulta mais
+     diretamente a coleção usuarios do Firestore.
   ======================================================= */
 
   const carregarMoradores = useCallback(async () => {
     if (carregandoAuth) return;
 
-    if (!idCondominio) {
-      setMoradores([]);
-      setErro(
-        "Não foi possível identificar o condomínio vinculado a este usuário."
-      );
-      setCarregando(false);
-      return;
-    }
-
     setCarregando(true);
     setErro("");
 
     try {
-      const usuariosRef = collection(db, "usuarios");
+      const resultado = await consultarMoradoresDoCondominio();
 
-      /*
-       * O sistema utiliza condominio_id como campo principal.
-       * A segunda consulta também considera condominioId
-       * para localizar registros antigos que utilizem esse formato.
-       *
-       * As consultas são limitadas ao condomínio do administrador.
-       */
+      const registros = Array.isArray(resultado?.moradores)
+        ? resultado.moradores
+        : [];
 
-      const resultados = await Promise.allSettled([
-        getDocs(
-          query(
-            usuariosRef,
-            where("condominio_id", "==", idCondominio)
-          )
-        ),
+      const listaMoradores = registros
+        // Verificação adicional antes de exibir a lista.
+        .filter((dados) => usuarioEhMorador(dados))
+        .map((dados) => {
+          const unidadeDados =
+            dados?.unidade && typeof dados.unidade === "object"
+              ? dados.unidade
+              : {};
 
-        getDocs(
-          query(
-            usuariosRef,
-            where("condominioId", "==", idCondominio)
-          )
-        ),
-      ]);
+          const nome = obterValor(
+            dados?.nome,
+            dados?.name,
+            dados?.displayName,
+            "Morador sem nome"
+          );
 
-      const consultasConcluidas = resultados.filter(
-        (resultado) => resultado.status === "fulfilled"
-      );
+          const email = obterValor(
+            dados?.email,
+            dados?.e_mail
+          );
 
-      if (consultasConcluidas.length === 0) {
-        const falha = resultados.find(
-          (resultado) => resultado.status === "rejected"
-        );
+          const telefone = obterValor(
+            dados?.telefone,
+            dados?.phone,
+            dados?.celular
+          );
 
-        throw falha?.reason || new Error("Falha ao consultar moradores.");
-      }
+          const cpf = obterValor(
+            dados?.cpf,
+            dados?.CPF
+          );
 
-      // Evita duplicidade caso o mesmo documento apareça nas duas consultas.
-      const documentosUnicos = new Map();
+          const bloco = obterValor(
+            dados?.bloco,
+            unidadeDados.bloco
+          );
 
-      consultasConcluidas.forEach((resultado) => {
-        resultado.value.forEach((documento) => {
-          documentosUnicos.set(documento.id, documento);
-        });
-      });
+          const apartamento = obterValor(
+            dados?.apartamento,
+            unidadeDados.apartamento,
+            unidadeDados.numero,
+            dados?.unidade_numero,
+            dados?.numero_unidade
+          );
 
-      const listaMoradores = [];
-
-      documentosUnicos.forEach((documento) => {
-        const dados = documento.data() || {};
-
-        // A página exibe somente moradores e residentes.
-        if (!usuarioEhMorador(dados)) return;
-
-        const nome = obterValor(
-          dados.nome,
-          dados.name,
-          dados.displayName,
-          "Morador sem nome"
-        );
-
-        const email = obterValor(
-          dados.email,
-          dados.e_mail
-        );
-
-        const telefone = obterValor(
-          dados.telefone,
-          dados.phone,
-          dados.celular
-        );
-
-        const cpf = obterValor(
-          dados.cpf,
-          dados.CPF
-        );
-
-        const bloco = obterValor(
-          dados.bloco,
-          dados.unidade?.bloco
-        );
-
-        const apartamento = obterValor(
-          dados.apartamento,
-          dados.unidade?.apartamento,
-          dados.unidade?.numero,
-          dados.unidade_numero,
-          dados.numero_unidade
-        );
-
-        const status = obterStatusMorador(dados);
-
-        listaMoradores.push({
-          id: documento.id,
-          nome,
-          email,
-          telefone,
-          cpf,
-          bloco: String(bloco),
-          apartamento: String(apartamento),
-          unidade: formatarUnidade(bloco, apartamento),
-          status,
-        });
-      });
+          return {
+            id: String(dados?.id || dados?.uid || ""),
+            nome: String(nome),
+            email: String(email),
+            telefone: String(telefone),
+            cpf: String(cpf),
+            bloco: String(bloco),
+            apartamento: String(apartamento),
+            unidade: formatarUnidade(bloco, apartamento),
+            status: obterStatusMorador(dados),
+          };
+        })
+        .filter((morador) => morador.id);
 
       listaMoradores.sort((a, b) =>
         a.nome.localeCompare(b.nome, "pt-BR", {
@@ -353,21 +319,20 @@ export default function Cadastros() {
 
       setMoradores(listaMoradores);
     } catch (error) {
-      console.error("Erro ao carregar moradores:", error);
+      console.error(
+        "Erro ao carregar moradores:",
+        error
+      );
 
-      if (error?.code === "permission-denied") {
-        setErro(
-          "O Firebase não autorizou a consulta dos moradores deste condomínio. Será necessário verificar as regras de acesso do Firestore."
-        );
-      } else {
-        setErro(
+      setMoradores([]);
+      setErro(
+        error?.message ||
           "Não foi possível carregar os moradores. Verifique sua conexão e tente novamente."
-        );
-      }
+      );
     } finally {
       setCarregando(false);
     }
-  }, [carregandoAuth, idCondominio]);
+  }, [carregandoAuth]);
 
   useEffect(() => {
     carregarMoradores();
@@ -442,6 +407,7 @@ export default function Cadastros() {
             <p className="text-sm font-medium text-white">
               Carregando moradores
             </p>
+
             <p className="mt-1 text-xs text-white/50">
               Consultando os cadastros do condomínio...
             </p>
@@ -457,7 +423,6 @@ export default function Cadastros() {
 
   return (
     <div className="w-full space-y-6 pb-8">
-
       {/* CABEÇALHO */}
 
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
@@ -581,7 +546,6 @@ export default function Cadastros() {
           {/* ÁREA DE LISTAGEM */}
 
           <section className="overflow-hidden rounded-2xl border border-white/10 bg-[#102019]/35 shadow-[0_15px_45px_rgba(0,0,0,0.10)] backdrop-blur-2xl">
-
             {/* TOPO DA LISTAGEM */}
 
             <div className="border-b border-white/10 p-4 sm:p-5">
@@ -624,13 +588,16 @@ export default function Cadastros() {
 
                 {["Todos", "Ativo", "Inativo", "Pendente"].map(
                   (status) => {
-                    const selecionado = filtroStatus === status;
+                    const selecionado =
+                      filtroStatus === status;
 
                     return (
                       <button
                         key={status}
                         type="button"
-                        onClick={() => setFiltroStatus(status)}
+                        onClick={() =>
+                          setFiltroStatus(status)
+                        }
                         className={`rounded-full border px-3.5 py-1.5 text-xs font-medium transition ${
                           selecionado
                             ? "border-[#8DBA91]/40 bg-[#6F9272]/25 text-[#C4E1C4]"

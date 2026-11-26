@@ -1,9 +1,11 @@
+
 import { useEffect, useMemo, useState } from "react";
 
 import {
   ClipboardPlus,
   Search,
-  Trash2,
+  Archive,
+  RotateCcw,
   LockKeyhole,
   X,
   ChevronDown,
@@ -33,7 +35,8 @@ import {
   listarCondominios,
   criarCondominio,
   editarCondominio,
-  excluirCondominio,
+  arquivarCondominio,
+  reativarCondominio,
 } from "../services/condominioService";
 
 import {
@@ -54,6 +57,29 @@ const CARD_GLASS = `
 `;
 
 /* =========================================================
+   UTILITÁRIOS
+========================================================= */
+
+function normalizarTexto(valor = "") {
+  return String(valor || "").trim();
+}
+
+function condominioEstaAtivo(condominio) {
+  const status = normalizarTexto(condominio?.status).toLowerCase();
+
+  return (
+    condominio?.ativo !== false &&
+    condominio?.ativo !== "false" &&
+    ![
+      "inativo",
+      "inactive",
+      "arquivado",
+      "archived",
+    ].includes(status)
+  );
+}
+
+/* =========================================================
    PÁGINA DE CONDOMÍNIOS
 ========================================================= */
 
@@ -66,14 +92,14 @@ export default function Condominios() {
   const [condominioEditando, setCondominioEditando] =
     useState(null);
 
-  const [condominioParaExcluir, setCondominioParaExcluir] =
+  const [condominioParaAlterarStatus, setCondominioParaAlterarStatus] =
     useState(null);
 
-  const [senhaExclusao, setSenhaExclusao] = useState("");
+  const [senhaConfirmacao, setSenhaConfirmacao] = useState("");
 
   const [carregando, setCarregando] = useState(true);
   const [salvando, setSalvando] = useState(false);
-  const [excluindo, setExcluindo] = useState(false);
+  const [alterandoStatus, setAlterandoStatus] = useState(false);
 
   const [erro, setErro] = useState("");
   const [sucesso, setSucesso] = useState("");
@@ -94,12 +120,20 @@ export default function Condominios() {
   ========================================================= */
 
   async function carregarCondominios() {
+    setCarregando(true);
+
     try {
       const lista = await listarCondominios();
+
       setCondominios(lista);
+      setErro("");
     } catch (error) {
       console.error("Erro ao carregar condomínios:", error);
-      setErro("Não foi possível carregar os condomínios.");
+
+      setErro(
+        error?.message ||
+          "Não foi possível carregar os condomínios."
+      );
     } finally {
       setCarregando(false);
     }
@@ -162,6 +196,13 @@ export default function Condominios() {
   ========================================================= */
 
   async function enviarRedefinicaoAdmin(condominio) {
+    if (!condominioEstaAtivo(condominio)) {
+      setErro(
+        "Não é possível enviar redefinição de senha para um condomínio arquivado. Reative-o primeiro."
+      );
+      return;
+    }
+
     const adminUid = String(
       condominio?.acessoAdministrativo?.adminUid || ""
     ).trim();
@@ -207,6 +248,7 @@ export default function Condominios() {
   async function copiarCredencial(tipo, valor) {
     try {
       await navigator.clipboard.writeText(String(valor || ""));
+
       setCopiado(tipo);
 
       window.setTimeout(() => {
@@ -259,11 +301,6 @@ export default function Condominios() {
            *
            * A operação utiliza o UID original.
            * Não cria uma nova conta no Firebase.
-           *
-           * O Worker atualiza:
-           * - Firebase Authentication;
-           * - Perfil em usuarios/{uid};
-           * - Dados do responsável no condomínio.
            */
 
           try {
@@ -422,30 +459,40 @@ export default function Condominios() {
   }
 
   /* =========================================================
-     CONFIRMAÇÃO DE EXCLUSÃO
+     ABRIR CONFIRMAÇÃO DE ARQUIVAMENTO / REATIVAÇÃO
   ========================================================= */
 
-  function abrirConfirmacaoExclusao(condominio) {
-    setCondominioParaExcluir(condominio);
-    setSenhaExclusao("");
+  function abrirConfirmacaoStatus(condominio) {
+    setCondominioParaAlterarStatus(condominio);
+    setSenhaConfirmacao("");
     setErro("");
     setSucesso("");
   }
 
-  function fecharConfirmacaoExclusao() {
-    if (excluindo) return;
+  /* =========================================================
+     FECHAR CONFIRMAÇÃO DE STATUS
+  ========================================================= */
 
-    setCondominioParaExcluir(null);
-    setSenhaExclusao("");
+  function fecharConfirmacaoStatus() {
+    if (alterandoStatus) return;
+
+    setCondominioParaAlterarStatus(null);
+    setSenhaConfirmacao("");
     setErro("");
   }
 
   /* =========================================================
-     EXCLUIR CONDOMÍNIO
+     ARQUIVAR OU REATIVAR CONDOMÍNIO
+     Preserva todos os usuários, unidades e histórico.
   ========================================================= */
 
-  async function confirmarExclusao() {
-    if (!condominioParaExcluir) return;
+  async function confirmarAlteracaoStatus() {
+    if (
+      !condominioParaAlterarStatus ||
+      alterandoStatus
+    ) {
+      return;
+    }
 
     const usuarioAtual = auth.currentUser;
 
@@ -461,21 +508,30 @@ export default function Condominios() {
       return;
     }
 
-    if (!senhaExclusao) {
+    if (!senhaConfirmacao) {
       setErro(
-        "Digite sua senha para confirmar a exclusão."
+        "Digite sua senha para confirmar esta operação."
       );
       return;
     }
 
+    const condominio = condominioParaAlterarStatus;
+    const estavaAtivo = condominioEstaAtivo(condominio);
+    const desejaReativar = !estavaAtivo;
+
     try {
-      setExcluindo(true);
+      setAlterandoStatus(true);
       setErro("");
       setSucesso("");
 
+      /*
+       * Solicita novamente a senha do Super Admin
+       * antes de alterar o status do condomínio.
+       */
+
       const credencial = EmailAuthProvider.credential(
         usuarioAtual.email,
-        senhaExclusao
+        senhaConfirmacao
       );
 
       await reauthenticateWithCredential(
@@ -483,44 +539,62 @@ export default function Condominios() {
         credencial
       );
 
-      const idExcluido = condominioParaExcluir.id;
+      /*
+       * O arquivamento preserva:
+       * - documento do condomínio;
+       * - catálogo público;
+       * - moradores;
+       * - administradores;
+       * - unidades;
+       * - vínculos e histórico.
+       */
 
-      await excluirCondominio(idExcluido);
+      if (estavaAtivo) {
+        await arquivarCondominio(condominio.id);
+      } else {
+        await reativarCondominio(condominio.id);
+      }
 
-      setCondominioAberto((atual) =>
-        atual === idExcluido ? null : atual
-      );
-
-      setCondominioParaExcluir(null);
-      setSenhaExclusao("");
+      setCondominioParaAlterarStatus(null);
+      setSenhaConfirmacao("");
 
       await carregarCondominios();
 
-      setSucesso("Condomínio excluído com sucesso.");
+      setSucesso(
+        desejaReativar
+          ? "Condomínio reativado com sucesso. Os dados, usuários e vínculos originais foram preservados."
+          : "Condomínio arquivado com sucesso. Todos os moradores, administradores, unidades e históricos foram preservados."
+      );
+
       setAbaAtiva("lista");
     } catch (error) {
-      console.error("Erro ao excluir condomínio:", error);
+      console.error(
+        "Erro ao alterar status do condomínio:",
+        error
+      );
 
       if (
         error?.code === "auth/invalid-credential" ||
-        error?.code === "auth/wrong-password"
+        error?.code === "auth/wrong-password" ||
+        error?.code === "auth/invalid-login-credentials"
       ) {
         setErro(
-          "Senha incorreta. A exclusão não foi realizada."
+          "Senha incorreta. A operação não foi realizada."
         );
-        return;
-      }
-
-      if (error?.code === "auth/too-many-requests") {
+      } else if (
+        error?.code === "auth/too-many-requests"
+      ) {
         setErro(
           "Muitas tentativas. Aguarde alguns instantes antes de tentar novamente."
         );
-        return;
+      } else {
+        setErro(
+          error?.message ||
+            "Não foi possível alterar o status do condomínio."
+        );
       }
-
-      setErro("Não foi possível excluir o condomínio.");
     } finally {
-      setExcluindo(false);
+      setAlterandoStatus(false);
     }
   }
 
@@ -541,6 +615,7 @@ export default function Condominios() {
         condominio.estado,
         condominio.bairro,
         condominio.endereco,
+        condominio.status,
       ];
 
       return campos.some((campo) =>
@@ -664,7 +739,7 @@ export default function Condominios() {
 
       {/* MENSAGEM DE ERRO */}
 
-      {erro && !condominioParaExcluir && (
+      {erro && !condominioParaAlterarStatus && (
         <div
           className={`
             ${CARD_GLASS}
@@ -824,7 +899,7 @@ export default function Condominios() {
               </h2>
 
               <p className="mt-1 text-sm text-[#FFFFFF]">
-                Selecione a seta para consultar os dados de um condomínio.
+                Consulte, edite, arquive e reative seus condomínios.
               </p>
             </div>
 
@@ -891,7 +966,7 @@ export default function Condominios() {
                       alternarCondominio(condominio.id)
                     }
                     onEditar={abrirEdicao}
-                    onExcluir={abrirConfirmacaoExclusao}
+                    onAlterarStatus={abrirConfirmacaoStatus}
                     onEnviarRedefinicao={enviarRedefinicaoAdmin}
                     enviandoRedefinicaoUid={enviandoRedefinicaoUid}
                   />
@@ -902,9 +977,9 @@ export default function Condominios() {
         </>
       )}
 
-      {/* MODAL DE EXCLUSÃO */}
+      {/* MODAL DE ARQUIVAMENTO / REATIVAÇÃO */}
 
-      {condominioParaExcluir && (
+      {condominioParaAlterarStatus && (
         <div
           className="
             fixed inset-0 z-50 flex items-center justify-center
@@ -912,55 +987,71 @@ export default function Condominios() {
           "
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) {
-              fecharConfirmacaoExclusao();
+              fecharConfirmacaoStatus();
             }
           }}
         >
           <div
             role="dialog"
             aria-modal="true"
-            aria-labelledby="titulo-exclusao-condominio"
+            aria-labelledby="titulo-status-condominio"
             className={`${CARD_GLASS} w-full max-w-md p-6 sm:p-7`}
           >
             <div className="flex items-start gap-4">
-              <LockKeyhole className="h-7 w-7 shrink-0 text-[#FFFFFF]" />
+              {condominioEstaAtivo(condominioParaAlterarStatus) ? (
+                <Archive className="h-7 w-7 shrink-0 text-white" />
+              ) : (
+                <RotateCcw className="h-7 w-7 shrink-0 text-white" />
+              )}
 
-              <div className="min-w-0">
+              <div>
                 <h2
-                  id="titulo-exclusao-condominio"
+                  id="titulo-status-condominio"
                   className="text-xl font-semibold text-[#FFFFFF]"
                 >
-                  Confirmar exclusão
+                  {condominioEstaAtivo(condominioParaAlterarStatus)
+                    ? "Arquivar condomínio?"
+                    : "Reativar condomínio?"}
                 </h2>
 
                 <p className="mt-2 text-sm leading-6 text-[#FFFFFF]">
-                  Para excluir{" "}
-                  <strong className="text-[#FFFFFF]">
-                    {condominioParaExcluir.nome}
-                  </strong>
-                  , confirme sua senha de Super Admin.
+                  {condominioEstaAtivo(condominioParaAlterarStatus)
+                    ? "O condomínio ficará inativo, mas seus dados, moradores, administradores, unidades e históricos serão preservados."
+                    : "O condomínio voltará a ficar ativo, recuperando o acesso com seus vínculos e cadastros originais."}
+                </p>
+
+                <p className="mt-3 break-words font-semibold text-[#FFFFFF]">
+                  {condominioParaAlterarStatus.nome}
                 </p>
               </div>
             </div>
 
+            <div className="mt-5 rounded-2xl border border-white/15 bg-white/10 p-4">
+              <p className="text-sm leading-6 text-[#FFFFFF]">
+                Nenhum usuário será excluído e nenhuma unidade ou
+                informação histórica será apagada. Você poderá
+                reativar este condomínio posteriormente.
+              </p>
+            </div>
+
             <div className="mt-6">
               <label
-                htmlFor="senha-exclusao"
+                htmlFor="senha-confirmacao-condominio"
                 className="mb-2 block text-sm font-semibold text-[#FFFFFF]"
               >
-                Senha
+                Confirme sua senha de Super Admin
               </label>
 
               <input
-                id="senha-exclusao"
+                id="senha-confirmacao-condominio"
                 type="password"
-                value={senhaExclusao}
+                value={senhaConfirmacao}
                 onChange={(event) =>
-                  setSenhaExclusao(event.target.value)
+                  setSenhaConfirmacao(event.target.value)
                 }
                 placeholder="Digite sua senha"
                 autoFocus
-                disabled={excluindo}
+                disabled={alterandoStatus}
                 className="
                   w-full rounded-2xl border border-white/15
                   bg-white/10 px-4 py-3 text-sm text-[#FFFFFF]
@@ -980,8 +1071,8 @@ export default function Condominios() {
             <div className="mt-7 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
               <button
                 type="button"
-                onClick={fecharConfirmacaoExclusao}
-                disabled={excluindo}
+                onClick={fecharConfirmacaoStatus}
+                disabled={alterandoStatus}
                 className="
                   inline-flex min-h-[58px] items-center justify-center
                   rounded-xl border border-white/20 bg-white/10
@@ -994,8 +1085,8 @@ export default function Condominios() {
 
               <button
                 type="button"
-                onClick={confirmarExclusao}
-                disabled={excluindo}
+                onClick={confirmarAlteracaoStatus}
+                disabled={alterandoStatus}
                 className="
                   inline-flex min-h-[58px] items-center justify-center
                   gap-3 rounded-xl bg-[#6F9272] px-4 py-3
@@ -1004,8 +1095,17 @@ export default function Condominios() {
                   disabled:opacity-60
                 "
               >
-                <Trash2 className="h-[22px] w-[22px]" />
-                {excluindo ? "Excluindo..." : "Confirmar exclusão"}
+                {condominioEstaAtivo(condominioParaAlterarStatus) ? (
+                  <Archive className="h-[22px] w-[22px]" />
+                ) : (
+                  <RotateCcw className="h-[22px] w-[22px]" />
+                )}
+
+                {alterandoStatus
+                  ? "Atualizando..."
+                  : condominioEstaAtivo(condominioParaAlterarStatus)
+                    ? "Confirmar arquivamento"
+                    : "Confirmar reativação"}
               </button>
             </div>
           </div>
@@ -1060,10 +1160,12 @@ function CondominioLinha({
   expandido,
   onAlternar,
   onEditar,
-  onExcluir,
+  onAlterarStatus,
   onEnviarRedefinicao,
   enviandoRedefinicaoUid,
 }) {
+  const ativo = condominioEstaAtivo(condominio);
+
   const enderecoLinha = [
     condominio.endereco,
     condominio.numero ? `nº ${condominio.numero}` : "",
@@ -1138,13 +1240,13 @@ function CondominioLinha({
             shrink-0 rounded-full border px-3 py-1.5
             text-xs font-semibold text-[#FFFFFF]
             ${
-              condominio.ativo
+              ativo
                 ? "border-[#6F9272] bg-[#6F9272]"
                 : "border-white/25 bg-white/10"
             }
           `}
         >
-          {condominio.ativo ? "Ativo" : "Inativo"}
+          {ativo ? "Ativo" : "Arquivado"}
         </span>
 
         <button
@@ -1174,6 +1276,20 @@ function CondominioLinha({
 
       {expandido && (
         <div className="space-y-5 pb-5 pt-2">
+          {!ativo && (
+            <div className="rounded-2xl border border-white/20 bg-white/10 p-4">
+              <p className="text-sm font-semibold text-white">
+                Condomínio arquivado
+              </p>
+
+              <p className="mt-1 text-xs leading-5 text-white/90">
+                Os dados, moradores, administradores, unidades e
+                históricos continuam preservados. Utilize o botão
+                Reativar para restaurar o acesso ao condomínio.
+              </p>
+            </div>
+          )}
+
           {acessoPendente && (
             <div className="rounded-2xl border border-white/20 bg-white/10 p-4">
               <p className="text-sm font-semibold text-white">
@@ -1290,7 +1406,10 @@ function CondominioLinha({
                     onClick={() =>
                       onEnviarRedefinicao(condominio)
                     }
-                    disabled={enviandoRedefinicao}
+                    disabled={
+                      enviandoRedefinicao ||
+                      !ativo
+                    }
                     className="
                       inline-flex min-h-[48px] w-full
                       items-center justify-center gap-3
@@ -1389,7 +1508,7 @@ function CondominioLinha({
 
             <button
               type="button"
-              onClick={() => onExcluir(condominio)}
+              onClick={() => onAlterarStatus(condominio)}
               className="
                 inline-flex min-h-[58px] items-center justify-center
                 gap-3 rounded-xl bg-[#6F9272] px-4 py-3
@@ -1397,8 +1516,17 @@ function CondominioLinha({
                 transition-all hover:bg-[#5C7D60]
               "
             >
-              <Trash2 className="h-[20px] w-[20px]" />
-              Excluir
+              {ativo ? (
+                <>
+                  <Archive className="h-[20px] w-[20px]" />
+                  Arquivar
+                </>
+              ) : (
+                <>
+                  <RotateCcw className="h-[20px] w-[20px]" />
+                  Reativar
+                </>
+              )}
             </button>
           </div>
         </div>
@@ -1430,10 +1558,14 @@ function ResumoNumero({ icon, label, valor }) {
   return (
     <div className="flex items-center gap-2">
       <span className="shrink-0 text-[#FFFFFF]">{icon}</span>
+
       <span className="text-sm font-semibold text-[#FFFFFF]">
         {valor}
       </span>
-      <span className="text-sm text-[#FFFFFF]">{label}</span>
+
+      <span className="text-sm text-[#FFFFFF]">
+        {label}
+      </span>
     </div>
   );
 }

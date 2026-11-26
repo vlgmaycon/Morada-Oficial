@@ -1,3 +1,4 @@
+
 import React, {
   useCallback,
   useEffect,
@@ -18,6 +19,8 @@ import {
   Users,
   UserCheck,
   UserX,
+  Trash2,
+  RotateCcw,
   Eye,
   Pencil,
   KeyRound,
@@ -30,7 +33,6 @@ import {
   Phone,
   CheckCircle2,
   AlertCircle,
-  Trash2,
 } from "lucide-react";
 
 import { db } from "@/auth/firebase";
@@ -38,33 +40,69 @@ import { db } from "@/auth/firebase";
 import {
   atualizarUsuarioAdministrativo,
   enviarRedefinicaoSenha,
+  inativarUsuarioAdministrativo,
+  reativarUsuarioAdministrativo,
   excluirUsuarioAdministrativo,
+  restaurarUsuarioAdministrativo,
 } from "@/auth/moradaApi";
 
 /* =========================================================
    PERFIS ADMINISTRATIVOS
 ========================================================= */
 
-const PERFIS_ADMINISTRATIVOS = [
+const PERFIS_ADMINISTRATIVOS = new Set([
   "admin",
+  "administrador",
   "sindico",
   "portaria",
+  "porteiro",
+]);
+
+const PERFIS_PARA_BUSCA = [
+  "admin",
+  "administrador",
+  "sindico",
+  "portaria",
+  "porteiro",
+  "Admin",
+  "Administrador",
+  "Síndico",
+  "Portaria",
+  "Porteiro",
 ];
 
 /* =========================================================
    UTILITÁRIOS
 ========================================================= */
 
+function normalizarPerfil(valor = "") {
+  return String(valor)
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+}
+
 function obterNome(usuario) {
   return usuario?.nome || usuario?.name || "Usuário sem nome";
 }
 
-function obterPerfil(usuario) {
-  const perfil = String(
+function obterPerfilNormalizado(usuario) {
+  return normalizarPerfil(
     usuario?.role || usuario?.perfil || ""
-  ).toLowerCase();
+  );
+}
 
-  if (perfil === "sindico" || perfil === "síndico") {
+function usuarioEhAdministrativo(usuario) {
+  return PERFIS_ADMINISTRATIVOS.has(
+    obterPerfilNormalizado(usuario)
+  );
+}
+
+function obterPerfil(usuario) {
+  const perfil = obterPerfilNormalizado(usuario);
+
+  if (perfil === "sindico") {
     return "Síndico";
   }
 
@@ -75,20 +113,116 @@ function obterPerfil(usuario) {
   return "Administrador";
 }
 
+function normalizarStatus(valor = "") {
+  return String(valor)
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+}
+
+function usuarioFoiExcluido(usuario) {
+  const status = normalizarStatus(usuario?.status);
+
+  return (
+    usuario?.deleted === true ||
+    usuario?.deleted === "true" ||
+    ["excluido", "deleted", "apagado"].includes(status)
+  );
+}
+
 function usuarioEstaAtivo(usuario) {
-  const status = String(
-    usuario?.status || ""
-  ).toLowerCase();
+  if (!usuario || usuarioFoiExcluido(usuario)) return false;
+
+  const status = normalizarStatus(usuario?.status);
 
   return (
     usuario?.ativo !== false &&
     usuario?.active !== false &&
+    usuario?.ativo !== "false" &&
+    usuario?.active !== "false" &&
+    usuario?.ativo !== 0 &&
+    usuario?.active !== 0 &&
     ![
       "inativo",
       "inactive",
       "bloqueado",
       "blocked",
+      "desativado",
+      "desativada",
+      "arquivado",
+      "archived",
     ].includes(status)
+  );
+}
+
+function converterParaData(valor) {
+  if (!valor) return null;
+
+  if (valor instanceof Date) {
+    return Number.isNaN(valor.getTime()) ? null : valor;
+  }
+
+  if (typeof valor?.toDate === "function") {
+    const data = valor.toDate();
+    return data instanceof Date && !Number.isNaN(data.getTime())
+      ? data
+      : null;
+  }
+
+  if (typeof valor === "object") {
+    const segundos = valor.seconds ?? valor._seconds;
+    if (Number.isFinite(Number(segundos))) {
+      const data = new Date(Number(segundos) * 1000);
+      return Number.isNaN(data.getTime()) ? null : data;
+    }
+  }
+
+  if (typeof valor === "number") {
+    const data = new Date(valor < 1000000000000 ? valor * 1000 : valor);
+    return Number.isNaN(data.getTime()) ? null : data;
+  }
+
+  const data = new Date(valor);
+  return Number.isNaN(data.getTime()) ? null : data;
+}
+
+function obterPrazoRestauracao(usuario) {
+  const prazoInformado = converterParaData(usuario?.deletedUntil);
+  if (prazoInformado) return prazoInformado;
+
+  const dataExclusao = converterParaData(usuario?.deletedAt);
+  if (!dataExclusao) return null;
+
+  const prazo = new Date(dataExclusao);
+  prazo.setUTCMonth(prazo.getUTCMonth() + 6);
+  return prazo;
+}
+
+function exclusaoAindaRestauravel(usuario) {
+  if (!usuarioFoiExcluido(usuario)) return false;
+
+  const prazo = obterPrazoRestauracao(usuario);
+  return Boolean(prazo && Date.now() < prazo.getTime());
+}
+
+function formatarData(valor) {
+  const data = converterParaData(valor);
+  if (!data) return "Data não informada";
+
+  return new Intl.DateTimeFormat("pt-BR", {
+    dateStyle: "short",
+    timeStyle: "short",
+  }).format(data);
+}
+
+function obterDiasRestantes(usuario) {
+  const prazo = obterPrazoRestauracao(usuario);
+  if (!prazo) return 0;
+
+  return Math.max(
+    0,
+    Math.ceil((prazo.getTime() - Date.now()) / 86400000)
   );
 }
 
@@ -126,13 +260,18 @@ export default function MinhaAreaAdmin() {
   const [carregando, setCarregando] = useState(true);
   const [salvando, setSalvando] = useState(false);
   const [enviandoSenha, setEnviandoSenha] = useState("");
+  const [alterandoStatus, setAlterandoStatus] = useState(false);
   const [excluindo, setExcluindo] = useState(false);
+  const [restaurando, setRestaurando] = useState("");
+  const [tooltipAcao, setTooltipAcao] = useState(null);
 
   const [erro, setErro] = useState("");
   const [sucesso, setSucesso] = useState("");
 
   const [adminVisualizado, setAdminVisualizado] = useState(null);
   const [adminEditando, setAdminEditando] = useState(null);
+  const [adminParaAlterarStatus, setAdminParaAlterarStatus] =
+    useState(null);
   const [adminParaExcluir, setAdminParaExcluir] = useState(null);
 
   const [formulario, setFormulario] = useState({
@@ -151,33 +290,87 @@ export default function MinhaAreaAdmin() {
     setErro("");
 
     try {
-      const consulta = query(
-        collection(db, "usuarios"),
-        where("role", "in", PERFIS_ADMINISTRATIVOS)
-      );
+      const usuariosRef = collection(db, "usuarios");
 
-      const resultado = await getDocs(consulta);
+      /*
+       * Consulta os dois campos de perfil:
+       * role e perfil.
+       *
+       * Isso também permite localizar cadastros antigos.
+       */
 
-      const lista = resultado.docs.map((documento) => {
-        const dados = documento.data();
+      const consultas = await Promise.all([
+        getDocs(
+          query(
+            usuariosRef,
+            where("role", "in", PERFIS_PARA_BUSCA)
+          )
+        ),
 
-        return {
-          id: documento.id,
-          ...dados,
-          nome: obterNome(dados),
-          email: dados.email || "",
-          telefone: dados.telefone || "",
-          condominio:
-            dados.condominio_nome ||
-            dados.condominioNome ||
-            "Condomínio não identificado",
-          perfilLabel: obterPerfil(dados),
-          ativo: usuarioEstaAtivo(dados),
-        };
+        getDocs(
+          query(
+            usuariosRef,
+            where("perfil", "in", PERFIS_PARA_BUSCA)
+          )
+        ),
+      ]);
+
+      /*
+       * Une os resultados sem duplicar usuários.
+       */
+
+      const documentosUnicos = new Map();
+
+      consultas.forEach((resultado) => {
+        resultado.docs.forEach((documento) => {
+          documentosUnicos.set(
+            documento.id,
+            documento
+          );
+        });
       });
 
+      const lista = Array.from(
+        documentosUnicos.values()
+      )
+        .map((documento) => {
+          const dados = documento.data();
+
+          return {
+            id: documento.id,
+            ...dados,
+
+            nome: obterNome(dados),
+
+            email: dados.email || "",
+
+            telefone:
+              dados.telefone ||
+              dados.phone ||
+              "",
+
+            condominio:
+              dados.condominio_nome ||
+              dados.condominioNome ||
+              "Condomínio não identificado",
+
+            perfilLabel: obterPerfil(dados),
+
+            excluido: usuarioFoiExcluido(dados),
+            ativo: usuarioEstaAtivo(dados),
+            restaurarAte: obterPrazoRestauracao(dados),
+            excluidoVisivel: exclusaoAindaRestauravel(dados),
+          };
+        })
+        .filter((admin) =>
+          usuarioEhAdministrativo(admin)
+        );
+
       lista.sort((a, b) =>
-        a.nome.localeCompare(b.nome, "pt-BR")
+        a.nome.localeCompare(
+          b.nome,
+          "pt-BR"
+        )
       );
 
       setAdministradores(lista);
@@ -202,10 +395,18 @@ export default function MinhaAreaAdmin() {
      PESQUISA E FILTROS
   ======================================================= */
 
+  const administradoresVisiveis = useMemo(
+    () =>
+      administradores.filter(
+        (admin) => !admin.excluido || admin.excluidoVisivel
+      ),
+    [administradores]
+  );
+
   const filtrados = useMemo(() => {
     const termo = pesquisa.trim().toLowerCase();
 
-    return administradores.filter((admin) => {
+    return administradoresVisiveis.filter((admin) => {
       const correspondePesquisa = [
         admin.nome,
         admin.email,
@@ -218,27 +419,42 @@ export default function MinhaAreaAdmin() {
           .includes(termo)
       );
 
-      const status = admin.ativo ? "Ativo" : "Inativo";
+      const status = admin.excluido
+        ? "Excluído"
+        : admin.ativo
+          ? "Ativo"
+          : "Inativo";
 
       const correspondeStatus =
-        filtroStatus === "Todos" ||
-        status === filtroStatus;
+        filtroStatus === "Todos" || status === filtroStatus;
 
       return correspondePesquisa && correspondeStatus;
     });
-  }, [administradores, pesquisa, filtroStatus]);
+  }, [
+    administradoresVisiveis,
+    pesquisa,
+    filtroStatus,
+  ]);
 
   /* =======================================================
      INDICADORES
   ======================================================= */
 
-  const total = administradores.length;
+  const contasOperacionais = administradores.filter(
+    (admin) => !admin.excluido
+  );
 
-  const ativos = administradores.filter(
+  const total = contasOperacionais.length;
+
+  const ativos = contasOperacionais.filter(
     (admin) => admin.ativo
   ).length;
 
   const inativos = total - ativos;
+
+  const excluidos = administradores.filter(
+    (admin) => admin.excluido && admin.excluidoVisivel
+  ).length;
 
   const indicadores = [
     {
@@ -255,6 +471,11 @@ export default function MinhaAreaAdmin() {
       titulo: "Contas inativas",
       valor: inativos,
       icon: UserX,
+    },
+    {
+      titulo: "Excluídos (até 6 meses)",
+      valor: excluidos,
+      icon: Trash2,
     },
   ];
 
@@ -273,6 +494,8 @@ export default function MinhaAreaAdmin() {
   ======================================================= */
 
   function editarAdministrador(admin) {
+    if (!admin || admin.excluido) return;
+
     setErro("");
     setSucesso("");
 
@@ -305,7 +528,7 @@ export default function MinhaAreaAdmin() {
   async function salvarAlteracoes(evento) {
     evento.preventDefault();
 
-    if (!adminEditando || salvando) return;
+    if (!adminEditando || adminEditando.excluido || salvando) return;
 
     const nome = String(
       formulario.nome || ""
@@ -380,7 +603,7 @@ export default function MinhaAreaAdmin() {
   ======================================================= */
 
   async function redefinirSenha(admin) {
-    if (!admin?.id) {
+    if (!admin?.id || admin.excluido || !admin.ativo) {
       setErro(
         "Não foi possível identificar esta conta."
       );
@@ -412,32 +635,110 @@ export default function MinhaAreaAdmin() {
   }
 
   /* =======================================================
-     ABRIR CONFIRMAÇÃO DE EXCLUSÃO
+     ABRIR CONFIRMAÇÃO DE ALTERAÇÃO DE STATUS
   ======================================================= */
 
-  function abrirExclusao(admin) {
+  function abrirAlteracaoStatus(admin) {
     setErro("");
     setSucesso("");
-    setAdminParaExcluir(admin);
+    setAdminParaAlterarStatus(admin);
   }
 
   /* =======================================================
-     FECHAR CONFIRMAÇÃO DE EXCLUSÃO
+     FECHAR CONFIRMAÇÃO DE ALTERAÇÃO DE STATUS
   ======================================================= */
 
-  function fecharExclusao() {
-    if (excluindo) return;
+  function fecharAlteracaoStatus() {
+    if (alterandoStatus) return;
 
+    setAdminParaAlterarStatus(null);
     setAdminParaExcluir(null);
     setErro("");
   }
 
   /* =======================================================
-     EXCLUIR ADMINISTRADOR PELO WORKER
+     INATIVAR OU REATIVAR ADMINISTRADOR
+     Preserva o cadastro, o UID e o histórico.
+  ======================================================= */
+
+  async function confirmarAlteracaoStatus() {
+    if (
+      !adminParaAlterarStatus ||
+      adminParaAlterarStatus.excluido ||
+      alterandoStatus
+    ) {
+      return;
+    }
+
+    const admin = adminParaAlterarStatus;
+    const desejaReativar = admin.ativo === false;
+
+    if (!admin.id) {
+      setErro(
+        "Não foi possível identificar esta conta."
+      );
+      return;
+    }
+
+    setAlterandoStatus(true);
+    setErro("");
+    setSucesso("");
+
+    try {
+      const resultado = desejaReativar
+        ? await reativarUsuarioAdministrativo({
+            uid: admin.id,
+          })
+        : await inativarUsuarioAdministrativo({
+            uid: admin.id,
+          });
+
+      if (
+        resultado.uid !== admin.id ||
+        resultado.ativo !== desejaReativar
+      ) {
+        throw new Error(
+          "O serviço não confirmou a alteração do status."
+        );
+      }
+
+      setAdminParaAlterarStatus(null);
+
+      if (adminVisualizado?.id === admin.id) {
+        setAdminVisualizado(null);
+      }
+
+      if (adminEditando?.id === admin.id) {
+        setAdminEditando(null);
+      }
+
+      setSucesso(
+        desejaReativar
+          ? "Administrador reativado com sucesso. O cadastro original e o histórico foram preservados."
+          : "Administrador inativado com sucesso. O acesso foi bloqueado e o cadastro original foi preservado."
+      );
+
+      await carregarAdministradores();
+    } catch (error) {
+      console.error(
+        "[MINHA ÁREA] Erro ao alterar status do administrador:",
+        error
+      );
+
+      setErro(obterMensagemErro(error));
+    } finally {
+      setAlterandoStatus(false);
+    }
+  }
+
+  /* =======================================================
+     EXCLUIR ADMINISTRADOR (EXCLUSÃO LÓGICA)
   ======================================================= */
 
   async function confirmarExclusao() {
-    if (!adminParaExcluir || excluindo) return;
+    const admin = adminParaExcluir;
+
+    if (!admin?.id || admin.excluido || excluindo) return;
 
     setExcluindo(true);
     setErro("");
@@ -445,17 +746,26 @@ export default function MinhaAreaAdmin() {
 
     try {
       const resultado = await excluirUsuarioAdministrativo({
-        uid: adminParaExcluir.id,
+        uid: admin.id,
       });
+
+      if (
+        resultado?.uid !== admin.id ||
+        resultado?.excluido !== true
+      ) {
+        throw new Error(
+          "O serviço não confirmou a exclusão lógica do administrador."
+        );
+      }
 
       setAdminParaExcluir(null);
       setAdminVisualizado(null);
       setAdminEditando(null);
+      setAdminParaAlterarStatus(null);
 
+      setFiltroStatus("Excluído");
       setSucesso(
-        resultado.condominioDesvinculado
-          ? "Administrador excluído. O acesso administrativo do condomínio voltou ao estado pendente."
-          : "Administrador excluído com sucesso."
+        "Administrador excluído. O cadastro e o histórico foram preservados no Firebase e poderão ser restaurados durante seis meses."
       );
 
       await carregarAdministradores();
@@ -464,7 +774,6 @@ export default function MinhaAreaAdmin() {
         "[MINHA ÁREA] Erro ao excluir administrador:",
         error
       );
-
       setErro(obterMensagemErro(error));
     } finally {
       setExcluindo(false);
@@ -472,14 +781,102 @@ export default function MinhaAreaAdmin() {
   }
 
   /* =======================================================
+     RESTAURAR ADMINISTRADOR EXCLUÍDO
+  ======================================================= */
+
+  async function restaurarAdministrador(admin) {
+    if (
+      !admin?.id ||
+      !admin.excluido ||
+      !admin.excluidoVisivel ||
+      restaurando
+    ) {
+      return;
+    }
+
+    setRestaurando(admin.id);
+    setErro("");
+    setSucesso("");
+
+    try {
+      const resultado = await restaurarUsuarioAdministrativo({
+        uid: admin.id,
+      });
+
+      if (
+        resultado?.uid !== admin.id ||
+        resultado?.restaurado !== true
+      ) {
+        throw new Error(
+          "O serviço não confirmou a restauração do administrador."
+        );
+      }
+
+      setAdminVisualizado(null);
+      setFiltroStatus(resultado.ativo === false ? "Inativo" : "Ativo");
+      setSucesso(
+        resultado.ativo === false
+          ? "Administrador restaurado com o mesmo cadastro e UID. A conta continua inativa, conforme seu estado anterior à exclusão."
+          : "Administrador restaurado com sucesso. O acesso e o cadastro original foram recuperados."
+      );
+
+      await carregarAdministradores();
+    } catch (error) {
+      console.error(
+        "[MINHA ÁREA] Erro ao restaurar administrador:",
+        error
+      );
+      setErro(obterMensagemErro(error));
+    } finally {
+      setRestaurando("");
+    }
+  }
+
+  /* =======================================================
+     DICAS DOS BOTÕES DE AÇÃO
+  ======================================================= */
+
+  function mostrarTooltipAcao(evento, texto) {
+    const elemento = evento?.currentTarget;
+    if (!elemento || typeof window === "undefined") return;
+
+    const retangulo = elemento.getBoundingClientRect();
+    const larguraMaxima = window.innerWidth || 1024;
+    const esquerda = Math.min(
+      Math.max(retangulo.left + retangulo.width / 2, 120),
+      larguraMaxima - 120
+    );
+    const topo = retangulo.top >= 54
+      ? retangulo.top - 44
+      : retangulo.bottom + 8;
+
+    setTooltipAcao({
+      texto,
+      topo,
+      esquerda,
+    });
+  }
+
+  function ocultarTooltipAcao() {
+    setTooltipAcao(null);
+  }
+
+  /* =======================================================
      FECHAR MODAIS
   ======================================================= */
 
   function fecharModais() {
-    if (salvando || excluindo) return;
+    if (
+      salvando ||
+      alterandoStatus ||
+      excluindo
+    ) {
+      return;
+    }
 
     setAdminVisualizado(null);
     setAdminEditando(null);
+    setAdminParaAlterarStatus(null);
     setAdminParaExcluir(null);
     setErro("");
   }
@@ -518,7 +915,16 @@ export default function MinhaAreaAdmin() {
             type="button"
             onClick={carregarAdministradores}
             disabled={carregando}
-            title="Atualizar lista"
+            title="Atualizar lista de administradores"
+            aria-label="Atualizar lista de administradores"
+            onMouseEnter={(evento) =>
+              mostrarTooltipAcao(evento, "Atualizar lista de administradores")
+            }
+            onMouseLeave={ocultarTooltipAcao}
+            onFocus={(evento) =>
+              mostrarTooltipAcao(evento, "Atualizar lista de administradores")
+            }
+            onBlur={ocultarTooltipAcao}
             className="
               flex h-10 w-10 shrink-0 items-center justify-center
               rounded-xl border border-white/15
@@ -549,12 +955,15 @@ export default function MinhaAreaAdmin() {
 
       {/* MENSAGEM DE ERRO */}
 
-      {erro && !adminEditando && !adminParaExcluir && (
-        <div className="flex items-start gap-3 rounded-xl border border-red-300/20 bg-red-400/10 p-4 text-sm text-red-200">
-          <AlertCircle className="mt-0.5 h-5 w-5 shrink-0" />
-          <span>{erro}</span>
-        </div>
-      )}
+      {erro &&
+        !adminEditando &&
+        !adminParaAlterarStatus &&
+        !adminParaExcluir && (
+          <div className="flex items-start gap-3 rounded-xl border border-red-300/20 bg-red-400/10 p-4 text-sm text-red-200">
+            <AlertCircle className="mt-0.5 h-5 w-5 shrink-0" />
+            <span>{erro}</span>
+          </div>
+        )}
 
       {/* MENSAGEM DE SUCESSO */}
 
@@ -567,7 +976,7 @@ export default function MinhaAreaAdmin() {
 
       {/* INDICADORES */}
 
-      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {indicadores.map((item) => {
           const Icon = item.icon;
 
@@ -675,6 +1084,7 @@ export default function MinhaAreaAdmin() {
                 <option value="Todos">Todos os status</option>
                 <option value="Ativo">Ativos</option>
                 <option value="Inativo">Inativos</option>
+                <option value="Excluído">Excluídos</option>
               </select>
             </div>
           </div>
@@ -683,7 +1093,7 @@ export default function MinhaAreaAdmin() {
         {/* TABELA */}
 
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[950px] text-left">
+          <table className="w-full min-w-[1020px] text-left">
             <thead className="bg-white/[0.04]">
               <tr className="text-xs uppercase tracking-wider text-white/60">
                 <th className="px-5 py-4 font-medium">
@@ -714,109 +1124,233 @@ export default function MinhaAreaAdmin() {
 
             <tbody className="divide-y divide-white/10">
               {!carregando &&
-                filtrados.map((admin) => (
-                  <tr
-                    key={admin.id}
-                    className="transition-colors hover:bg-white/[0.04]"
-                  >
-                    <td className="px-5 py-4">
-                      <div className="flex items-center gap-3">
-                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#6F9272]/20">
-                          <Building2 className="h-5 w-5 text-[#9BC5A0]" />
+                filtrados.map((admin) => {
+                  const IconeStatus = admin.ativo
+                    ? UserX
+                    : UserCheck;
+
+                  return (
+                    <tr
+                      key={admin.id}
+                      className="transition-colors hover:bg-white/[0.04]"
+                    >
+                      <td className="px-5 py-4">
+                        <div className="flex items-center gap-3">
+                          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#6F9272]/20">
+                            <Building2 className="h-5 w-5 text-[#9BC5A0]" />
+                          </div>
+
+                          <div>
+                            <p className="font-medium text-white">
+                              {admin.nome}
+                            </p>
+
+                            <p className="mt-1 text-sm text-white/60">
+                              {admin.email || "Sem e-mail cadastrado"}
+                            </p>
+                          </div>
                         </div>
+                      </td>
 
-                        <div>
-                          <p className="font-medium text-white">
-                            {admin.nome}
+                      <td className="px-5 py-4 text-sm text-white/75">
+                        {admin.telefone || "Não informado"}
+                      </td>
+
+                      <td className="px-5 py-4 text-sm text-white/75">
+                        {admin.condominio}
+                      </td>
+
+                      <td className="px-5 py-4 text-sm text-white/75">
+                        {admin.perfilLabel}
+                      </td>
+
+                      <td className="px-5 py-4">
+                        <span
+                          className={`
+                            inline-flex rounded-full px-3 py-1
+                            text-xs font-medium
+                            ${
+                              admin.excluido
+                                ? "bg-amber-400/15 text-amber-200"
+                                : admin.ativo
+                                  ? "bg-emerald-400/15 text-emerald-300"
+                                  : "bg-red-400/15 text-red-300"
+                            }
+                          `}
+                        >
+                          {admin.excluido ? "Excluído" : admin.ativo ? "Ativo" : "Inativo"}
+                        </span>
+                        {admin.excluido && (
+                          <p className="mt-2 text-xs text-white/55">
+                            {admin.restaurarAte
+                              ? `Restaurar até ${formatarData(admin.restaurarAte)} · ${obterDiasRestantes(admin)} dia(s)`
+                              : "Prazo de restauração não identificado"}
                           </p>
+                        )}
+                      </td>
 
-                          <p className="mt-1 text-sm text-white/60">
-                            {admin.email || "Sem e-mail cadastrado"}
-                          </p>
-                        </div>
-                      </div>
-                    </td>
+                      <td className="px-5 py-4">
+                        <div className="flex items-center justify-end gap-1">
+                          <button
+                            type="button"
+                            title="Visualizar os dados deste administrador"
+                            aria-label="Visualizar os dados deste administrador"
+                            onMouseEnter={(evento) =>
+                              mostrarTooltipAcao(evento, "Visualizar os dados deste administrador")
+                            }
+                            onMouseLeave={ocultarTooltipAcao}
+                            onFocus={(evento) =>
+                              mostrarTooltipAcao(evento, "Visualizar os dados deste administrador")
+                            }
+                            onBlur={ocultarTooltipAcao}
+                            onClick={() => visualizarAdministrador(admin)}
+                            className="rounded-lg p-2 text-white/70 transition hover:bg-white/10 hover:text-white"
+                          >
+                            <Eye className="h-4 w-4" />
+                          </button>
 
-                    <td className="px-5 py-4 text-sm text-white/75">
-                      {admin.telefone || "Não informado"}
-                    </td>
-
-                    <td className="px-5 py-4 text-sm text-white/75">
-                      {admin.condominio}
-                    </td>
-
-                    <td className="px-5 py-4 text-sm text-white/75">
-                      {admin.perfilLabel}
-                    </td>
-
-                    <td className="px-5 py-4">
-                      <span
-                        className={`
-                          inline-flex rounded-full px-3 py-1
-                          text-xs font-medium
-                          ${
-                            admin.ativo
-                              ? "bg-emerald-400/15 text-emerald-300"
-                              : "bg-red-400/15 text-red-300"
-                          }
-                        `}
-                      >
-                        {admin.ativo ? "Ativo" : "Inativo"}
-                      </span>
-                    </td>
-
-                    <td className="px-5 py-4">
-                      <div className="flex items-center justify-end gap-1">
-                        <button
-                          type="button"
-                          title="Visualizar administrador"
-                          onClick={() =>
-                            visualizarAdministrador(admin)
-                          }
-                          className="rounded-lg p-2 text-white/70 transition hover:bg-white/10 hover:text-white"
-                        >
-                          <Eye className="h-4 w-4" />
-                        </button>
-
-                        <button
-                          type="button"
-                          title="Editar administrador"
-                          onClick={() =>
-                            editarAdministrador(admin)
-                          }
-                          className="rounded-lg p-2 text-white/70 transition hover:bg-white/10 hover:text-white"
-                        >
-                          <Pencil className="h-4 w-4" />
-                        </button>
-
-                        <button
-                          type="button"
-                          title="Enviar recuperação de senha"
-                          disabled={enviandoSenha === admin.id}
-                          onClick={() =>
-                            redefinirSenha(admin)
-                          }
-                          className="rounded-lg p-2 text-white/70 transition hover:bg-white/10 hover:text-white disabled:opacity-50"
-                        >
-                          {enviandoSenha === admin.id ? (
-                            <Loader2 className="h-4 w-4 animate-spin" />
+                          {admin.excluido ? (
+                            <button
+                              type="button"
+                              title="Restaurar administrador dentro do prazo de seis meses"
+                              aria-label="Restaurar administrador dentro do prazo de seis meses"
+                              onMouseEnter={(evento) =>
+                                mostrarTooltipAcao(evento, "Restaurar a conta excluída dentro do prazo de seis meses")
+                              }
+                              onMouseLeave={ocultarTooltipAcao}
+                              onFocus={(evento) =>
+                                mostrarTooltipAcao(evento, "Restaurar a conta excluída dentro do prazo de seis meses")
+                              }
+                              onBlur={ocultarTooltipAcao}
+                              disabled={restaurando === admin.id || !admin.excluidoVisivel}
+                              onClick={() => restaurarAdministrador(admin)}
+                              className="rounded-lg p-2 text-emerald-300/80 transition hover:bg-emerald-400/10 hover:text-emerald-200 disabled:cursor-not-allowed disabled:opacity-40"
+                            >
+                              {restaurando === admin.id ? (
+                                <Loader2 className="h-4 w-4 animate-spin" />
+                              ) : (
+                                <RotateCcw className="h-4 w-4" />
+                              )}
+                            </button>
                           ) : (
-                            <KeyRound className="h-4 w-4" />
-                          )}
-                        </button>
+                            <>
+                              <button
+                                type="button"
+                                title="Editar os dados cadastrais deste administrador"
+                                aria-label="Editar os dados cadastrais deste administrador"
+                                onMouseEnter={(evento) =>
+                                  mostrarTooltipAcao(evento, "Editar os dados cadastrais deste administrador")
+                                }
+                                onMouseLeave={ocultarTooltipAcao}
+                                onFocus={(evento) =>
+                                  mostrarTooltipAcao(evento, "Editar os dados cadastrais deste administrador")
+                                }
+                                onBlur={ocultarTooltipAcao}
+                                onClick={() => editarAdministrador(admin)}
+                                className="rounded-lg p-2 text-white/70 transition hover:bg-white/10 hover:text-white"
+                              >
+                                <Pencil className="h-4 w-4" />
+                              </button>
 
-                        <button
-                          type="button"
-                          title="Excluir administrador"
-                          onClick={() => abrirExclusao(admin)}
-                          className="rounded-lg p-2 text-red-300/80 transition hover:bg-red-400/10 hover:text-red-200"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                              <button
+                                type="button"
+                                title="Enviar link de redefinição de senha por e-mail"
+                                aria-label="Enviar link de redefinição de senha por e-mail"
+                                onMouseEnter={(evento) =>
+                                  mostrarTooltipAcao(evento, "Enviar link de redefinição de senha por e-mail")
+                                }
+                                onMouseLeave={ocultarTooltipAcao}
+                                onFocus={(evento) =>
+                                  mostrarTooltipAcao(evento, "Enviar link de redefinição de senha por e-mail")
+                                }
+                                onBlur={ocultarTooltipAcao}
+                                disabled={
+                                  enviandoSenha === admin.id ||
+                                  !admin.ativo
+                                }
+                                onClick={() => redefinirSenha(admin)}
+                                className="rounded-lg p-2 text-white/70 transition hover:bg-white/10 hover:text-white disabled:opacity-40"
+                              >
+                                {enviandoSenha === admin.id ? (
+                                  <Loader2 className="h-4 w-4 animate-spin" />
+                                ) : (
+                                  <KeyRound className="h-4 w-4" />
+                                )}
+                              </button>
+
+                              <button
+                                type="button"
+                                title={
+                                  admin.ativo
+                                    ? "Inativar o acesso deste administrador"
+                                    : "Reativar o acesso deste administrador"
+                                }
+                                aria-label={
+                                  admin.ativo
+                                    ? "Inativar o acesso deste administrador"
+                                    : "Reativar o acesso deste administrador"
+                                }
+                                onMouseEnter={(evento) =>
+                                  mostrarTooltipAcao(
+                                    evento,
+                                    admin.ativo
+                                      ? "Inativar o acesso deste administrador"
+                                      : "Reativar o acesso deste administrador"
+                                  )
+                                }
+                                onMouseLeave={ocultarTooltipAcao}
+                                onFocus={(evento) =>
+                                  mostrarTooltipAcao(
+                                    evento,
+                                    admin.ativo
+                                      ? "Inativar o acesso deste administrador"
+                                      : "Reativar o acesso deste administrador"
+                                  )
+                                }
+                                onBlur={ocultarTooltipAcao}
+                                disabled={alterandoStatus}
+                                onClick={() => abrirAlteracaoStatus(admin)}
+                                className={`
+                                  rounded-lg p-2 transition
+                                  disabled:cursor-not-allowed disabled:opacity-40
+                                  ${
+                                    admin.ativo
+                                      ? "text-red-300/80 hover:bg-red-400/10 hover:text-red-200"
+                                      : "text-emerald-300/80 hover:bg-emerald-400/10 hover:text-emerald-200"
+                                  }
+                                `}
+                              >
+                                <IconeStatus className="h-4 w-4" />
+                              </button>
+
+                              <button
+                                type="button"
+                                title="Excluir logicamente e manter a restauração disponível por seis meses"
+                                aria-label="Excluir administrador com possibilidade de restauração por seis meses"
+                                onMouseEnter={(evento) =>
+                                  mostrarTooltipAcao(evento, "Excluir logicamente: bloquear o acesso e permitir restauração por seis meses")
+                                }
+                                onMouseLeave={ocultarTooltipAcao}
+                                onFocus={(evento) =>
+                                  mostrarTooltipAcao(evento, "Excluir logicamente: bloquear o acesso e permitir restauração por seis meses")
+                                }
+                                onBlur={ocultarTooltipAcao}
+                                onClick={() => {
+                                  setErro("");
+                                  setSucesso("");
+                                  setAdminParaExcluir(admin);
+                                }}
+                                className="rounded-lg p-2 text-red-300/80 transition hover:bg-red-400/10 hover:text-red-200"
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
 
               {carregando && (
                 <tr>
@@ -855,7 +1389,7 @@ export default function MinhaAreaAdmin() {
           <p className="text-sm text-white/60">
             {carregando
               ? "Consultando cadastros..."
-              : `${filtrados.length} de ${total} administrador(es) exibido(s)`}
+              : `${filtrados.length} registro(s) exibido(s) · ${total} conta(s) ativa(s) ou inativa(s) no total`}
           </p>
         </footer>
       </section>
@@ -865,35 +1399,15 @@ export default function MinhaAreaAdmin() {
       ===================================================== */}
 
       {adminVisualizado && (
-        <div
-          className="
-            fixed inset-0 z-[100]
-            flex items-center justify-center
-            overflow-y-auto
-            bg-black/65 p-4 backdrop-blur-sm
-          "
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) {
-              fecharModais();
-            }
-          }}
-        >
+        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/65 p-4 backdrop-blur-sm">
           <section
             role="dialog"
             aria-modal="true"
-            aria-labelledby="titulo-visualizacao-admin"
-            className="
-              my-auto w-full max-w-lg
-              rounded-2xl border border-white/15
-              bg-[#26382F] p-6 shadow-2xl
-            "
+            className="my-auto w-full max-w-lg rounded-2xl border border-white/15 bg-[#26382F] p-6 shadow-2xl"
           >
             <div className="flex items-center justify-between gap-4">
               <div>
-                <h2
-                  id="titulo-visualizacao-admin"
-                  className="text-xl font-semibold text-white"
-                >
+                <h2 className="text-xl font-semibold text-white">
                   Administrador
                 </h2>
 
@@ -905,7 +1419,6 @@ export default function MinhaAreaAdmin() {
               <button
                 type="button"
                 onClick={fecharModais}
-                aria-label="Fechar"
                 className="rounded-lg p-2 text-white/65 transition hover:bg-white/10 hover:text-white"
               >
                 <X className="h-5 w-5" />
@@ -960,25 +1473,56 @@ export default function MinhaAreaAdmin() {
                 <p className="text-xs text-white/55">Status</p>
                 <p
                   className={`mt-1 font-medium ${
-                    adminVisualizado.ativo
-                      ? "text-emerald-300"
-                      : "text-red-300"
+                    adminVisualizado.excluido
+                      ? "text-amber-200"
+                      : adminVisualizado.ativo
+                        ? "text-emerald-300"
+                        : "text-red-300"
                   }`}
                 >
-                  {adminVisualizado.ativo ? "Ativo" : "Inativo"}
+                  {adminVisualizado.excluido
+                    ? "Excluído"
+                    : adminVisualizado.ativo
+                      ? "Ativo"
+                      : "Inativo"}
                 </p>
               </div>
+
+              {adminVisualizado.excluido && (
+                <div>
+                  <p className="text-xs text-white/55">Prazo para restauração</p>
+                  <p className="mt-1 text-white">
+                    {adminVisualizado.restaurarAte
+                      ? `${formatarData(adminVisualizado.restaurarAte)} (${obterDiasRestantes(adminVisualizado)} dia(s) restantes)`
+                      : "Não foi possível identificar o prazo."}
+                  </p>
+                </div>
+              )}
             </div>
+
+            {adminVisualizado.excluido && (
+              <button
+                type="button"
+                onClick={() => restaurarAdministrador(adminVisualizado)}
+                disabled={
+                  restaurando === adminVisualizado.id ||
+                  !adminVisualizado.excluidoVisivel
+                }
+                className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#6F9272] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[#5C7D60] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {restaurando === adminVisualizado.id ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <RotateCcw className="h-4 w-4" />
+                )}
+                Restaurar administrador
+              </button>
+            )}
 
             <button
               type="button"
               onClick={fecharModais}
-              className="
-                mt-7 w-full rounded-xl
-                border border-white/15 bg-white/10
-                px-4 py-3 text-sm font-semibold text-white
-                transition hover:bg-white/15
-              "
+              className="mt-7 w-full rounded-xl border border-white/15 bg-white/10 px-4 py-3 text-sm font-semibold text-white transition hover:bg-white/15"
             >
               Fechar
             </button>
@@ -991,35 +1535,15 @@ export default function MinhaAreaAdmin() {
       ===================================================== */}
 
       {adminEditando && (
-        <div
-          className="
-            fixed inset-0 z-[100]
-            flex items-center justify-center
-            overflow-y-auto
-            bg-black/65 p-4 backdrop-blur-sm
-          "
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) {
-              fecharModais();
-            }
-          }}
-        >
+        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/65 p-4 backdrop-blur-sm">
           <section
             role="dialog"
             aria-modal="true"
-            aria-labelledby="titulo-edicao-admin"
-            className="
-              my-auto w-full max-w-lg
-              rounded-2xl border border-white/15
-              bg-[#26382F] p-6 shadow-2xl
-            "
+            className="my-auto w-full max-w-lg rounded-2xl border border-white/15 bg-[#26382F] p-6 shadow-2xl"
           >
             <div className="flex items-center justify-between gap-4">
               <div>
-                <h2
-                  id="titulo-edicao-admin"
-                  className="text-xl font-semibold text-white"
-                >
+                <h2 className="text-xl font-semibold text-white">
                   Editar administrador
                 </h2>
 
@@ -1032,7 +1556,6 @@ export default function MinhaAreaAdmin() {
                 type="button"
                 onClick={fecharModais}
                 disabled={salvando}
-                aria-label="Fechar"
                 className="rounded-lg p-2 text-white/65 transition hover:bg-white/10 hover:text-white disabled:opacity-50"
               >
                 <X className="h-5 w-5" />
@@ -1056,16 +1579,7 @@ export default function MinhaAreaAdmin() {
                   }
                   required
                   disabled={salvando}
-                  className="
-                    w-full rounded-xl
-                    border border-white/15
-                    bg-white/[0.08]
-                    px-4 py-3
-                    text-sm text-white
-                    outline-none
-                    placeholder:text-white/40
-                    focus:border-[#6F9272]
-                  "
+                  className="w-full rounded-xl border border-white/15 bg-white/[0.08] px-4 py-3 text-sm text-white outline-none placeholder:text-white/40 focus:border-[#6F9272]"
                 />
               </div>
 
@@ -1082,16 +1596,7 @@ export default function MinhaAreaAdmin() {
                   }
                   required
                   disabled={salvando}
-                  className="
-                    w-full rounded-xl
-                    border border-white/15
-                    bg-white/[0.08]
-                    px-4 py-3
-                    text-sm text-white
-                    outline-none
-                    placeholder:text-white/40
-                    focus:border-[#6F9272]
-                  "
+                  className="w-full rounded-xl border border-white/15 bg-white/[0.08] px-4 py-3 text-sm text-white outline-none placeholder:text-white/40 focus:border-[#6F9272]"
                 />
 
                 <p className="mt-1 text-xs text-white/50">
@@ -1113,16 +1618,7 @@ export default function MinhaAreaAdmin() {
                   }
                   disabled={salvando}
                   placeholder="(00) 00000-0000"
-                  className="
-                    w-full rounded-xl
-                    border border-white/15
-                    bg-white/[0.08]
-                    px-4 py-3
-                    text-sm text-white
-                    outline-none
-                    placeholder:text-white/40
-                    focus:border-[#6F9272]
-                  "
+                  className="w-full rounded-xl border border-white/15 bg-white/[0.08] px-4 py-3 text-sm text-white outline-none placeholder:text-white/40 focus:border-[#6F9272]"
                 />
               </div>
 
@@ -1135,15 +1631,7 @@ export default function MinhaAreaAdmin() {
                   type="text"
                   value={adminEditando.condominio || ""}
                   readOnly
-                  className="
-                    w-full rounded-xl
-                    border border-white/10
-                    bg-white/[0.04]
-                    px-4 py-3
-                    text-sm text-white/55
-                    outline-none
-                    cursor-not-allowed
-                  "
+                  className="w-full cursor-not-allowed rounded-xl border border-white/10 bg-white/[0.04] px-4 py-3 text-sm text-white/55 outline-none"
                 />
               </div>
 
@@ -1181,13 +1669,7 @@ export default function MinhaAreaAdmin() {
                   type="button"
                   onClick={fecharModais}
                   disabled={salvando}
-                  className="
-                    rounded-xl border border-white/15
-                    bg-white/10 px-5 py-3
-                    text-sm font-semibold text-white
-                    transition hover:bg-white/15
-                    disabled:opacity-50
-                  "
+                  className="rounded-xl border border-white/15 bg-white/10 px-5 py-3 text-sm font-semibold text-white transition hover:bg-white/15 disabled:opacity-50"
                 >
                   Cancelar
                 </button>
@@ -1195,14 +1677,7 @@ export default function MinhaAreaAdmin() {
                 <button
                   type="submit"
                   disabled={salvando}
-                  className="
-                    inline-flex items-center justify-center gap-2
-                    rounded-xl bg-[#6F9272]
-                    px-5 py-3
-                    text-sm font-semibold text-white
-                    transition hover:bg-[#5C7D60]
-                    disabled:cursor-not-allowed disabled:opacity-60
-                  "
+                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#6F9272] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#5C7D60] disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {salvando ? (
                     <>
@@ -1220,69 +1695,69 @@ export default function MinhaAreaAdmin() {
       )}
 
       {/* =====================================================
-          MODAL DE CONFIRMAÇÃO DE EXCLUSÃO
+          MODAL DE INATIVAÇÃO OU REATIVAÇÃO
       ===================================================== */}
 
-      {adminParaExcluir && (
-        <div
-          className="
-            fixed inset-0 z-[110]
-            flex items-center justify-center
-            overflow-y-auto
-            bg-black/70 p-4 backdrop-blur-sm
-          "
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) {
-              fecharExclusao();
-            }
-          }}
-        >
+      {adminParaAlterarStatus && (
+        <div className="fixed inset-0 z-[110] flex items-center justify-center overflow-y-auto bg-black/70 p-4 backdrop-blur-sm">
           <section
             role="alertdialog"
             aria-modal="true"
-            aria-labelledby="titulo-exclusao-admin"
-            className="
-              my-auto w-full max-w-md
-              rounded-2xl border border-white/15
-              bg-[#26382F] p-6 shadow-2xl
-            "
+            aria-labelledby="titulo-status-admin"
+            className="my-auto w-full max-w-md rounded-2xl border border-white/15 bg-[#26382F] p-6 shadow-2xl"
           >
             <div className="flex items-start gap-4">
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-red-400/10">
-                <Trash2 className="h-6 w-6 text-red-300" />
+              <div
+                className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl ${
+                  adminParaAlterarStatus.ativo
+                    ? "bg-red-400/10"
+                    : "bg-emerald-400/10"
+                }`}
+              >
+                {adminParaAlterarStatus.ativo ? (
+                  <UserX className="h-6 w-6 text-red-300" />
+                ) : (
+                  <UserCheck className="h-6 w-6 text-emerald-300" />
+                )}
               </div>
 
               <div>
                 <h2
-                  id="titulo-exclusao-admin"
+                  id="titulo-status-admin"
                   className="text-xl font-semibold text-white"
                 >
-                  Excluir administrador?
+                  {adminParaAlterarStatus.ativo
+                    ? "Inativar administrador?"
+                    : "Reativar administrador?"}
                 </h2>
 
                 <p className="mt-2 text-sm leading-6 text-white/70">
-                  Você está prestes a excluir o acesso de:
+                  {adminParaAlterarStatus.ativo
+                    ? "O administrador perderá o acesso à plataforma, mas seu cadastro e histórico continuarão preservados."
+                    : "O acesso do administrador será restaurado, utilizando a mesma conta e o mesmo cadastro."}
                 </p>
 
-                <p className="mt-2 break-words font-semibold text-white">
-                  {adminParaExcluir.nome}
+                <p className="mt-3 break-words font-semibold text-white">
+                  {adminParaAlterarStatus.nome}
                 </p>
 
-                <p className="mt-1 break-all text-sm text-white/65">
-                  {adminParaExcluir.email}
+                <p className="mt-1 break-all text-sm text-white/60">
+                  {adminParaAlterarStatus.email}
                 </p>
               </div>
             </div>
 
-            <div className="mt-5 rounded-xl border border-red-300/15 bg-red-400/[0.06] p-4">
+            <div
+              className={`mt-5 rounded-xl border p-4 ${
+                adminParaAlterarStatus.ativo
+                  ? "border-red-300/15 bg-red-400/[0.06]"
+                  : "border-emerald-300/15 bg-emerald-400/[0.06]"
+              }`}
+            >
               <p className="text-sm leading-6 text-white/80">
-                A conta será removida do Firebase Authentication
-                e o perfil correspondente será excluído do Firestore.
-                Os dados do condomínio serão preservados.
-              </p>
-
-              <p className="mt-2 text-sm font-medium text-white">
-                Esta operação não poderá ser desfeita automaticamente.
+                {adminParaAlterarStatus.ativo
+                  ? "Nenhum dado será apagado. O cadastro continuará aparecendo na lista de administradores, com status Inativo, e poderá ser reativado posteriormente."
+                  : "O cadastro original, o UID, o condomínio vinculado e o histórico serão mantidos."}
               </p>
             </div>
 
@@ -1296,31 +1771,114 @@ export default function MinhaAreaAdmin() {
             <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
               <button
                 type="button"
-                onClick={fecharExclusao}
-                disabled={excluindo}
-                className="
-                  rounded-xl border border-white/15
-                  bg-white/10 px-5 py-3
-                  text-sm font-semibold text-white
-                  transition hover:bg-white/15
-                  disabled:opacity-50
-                "
+                onClick={fecharAlteracaoStatus}
+                disabled={alterandoStatus}
+                className="rounded-xl border border-white/15 bg-white/10 px-5 py-3 text-sm font-semibold text-white transition hover:bg-white/15 disabled:opacity-50"
               >
                 Cancelar
               </button>
 
               <button
                 type="button"
+                onClick={confirmarAlteracaoStatus}
+                disabled={alterandoStatus}
+                className={`
+                  inline-flex items-center justify-center gap-2
+                  rounded-xl px-5 py-3
+                  text-sm font-semibold text-white
+                  transition disabled:cursor-not-allowed disabled:opacity-60
+                  ${
+                    adminParaAlterarStatus.ativo
+                      ? "bg-red-500/80 hover:bg-red-500"
+                      : "bg-[#6F9272] hover:bg-[#5C7D60]"
+                  }
+                `}
+              >
+                {alterandoStatus ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Atualizando...
+                  </>
+                ) : adminParaAlterarStatus.ativo ? (
+                  <>
+                    <UserX className="h-4 w-4" />
+                    Inativar conta
+                  </>
+                ) : (
+                  <>
+                    <UserCheck className="h-4 w-4" />
+                    Reativar conta
+                  </>
+                )}
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {/* =====================================================
+          MODAL DE EXCLUSÃO LÓGICA
+      ===================================================== */}
+
+      {adminParaExcluir && (
+        <div className="fixed inset-0 z-[120] flex items-center justify-center overflow-y-auto bg-black/70 p-4 backdrop-blur-sm">
+          <section
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="titulo-exclusao-admin"
+            className="my-auto w-full max-w-md rounded-2xl border border-white/15 bg-[#26382F] p-6 shadow-2xl"
+          >
+            <div className="flex items-start gap-4">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-red-400/10">
+                <Trash2 className="h-6 w-6 text-red-300" />
+              </div>
+
+              <div>
+                <h2
+                  id="titulo-exclusao-admin"
+                  className="text-xl font-semibold text-white"
+                >
+                  Excluir administrador?
+                </h2>
+                <p className="mt-2 text-sm leading-6 text-white/70">
+                  O acesso será bloqueado e o cadastro sairá da operação. O UID, o perfil e o histórico permanecerão preservados no Firebase.
+                </p>
+                <p className="mt-3 break-words font-semibold text-white">
+                  {adminParaExcluir.nome}
+                </p>
+                <p className="mt-1 break-all text-sm text-white/60">
+                  {adminParaExcluir.email}
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-5 rounded-xl border border-amber-300/15 bg-amber-400/[0.06] p-4">
+              <p className="text-sm leading-6 text-white/80">
+                A conta ficará na lista de excluídos por seis meses. Durante esse prazo, será possível restaurar o mesmo cadastro. Depois, ela deixará de aparecer nesta tela, mas continuará preservada no Firebase para auditoria.
+              </p>
+            </div>
+
+            {erro && (
+              <div className="mt-4 flex items-start gap-2 rounded-xl border border-red-300/20 bg-red-400/10 p-3 text-sm text-red-200">
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>{erro}</span>
+              </div>
+            )}
+
+            <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                onClick={() => !excluindo && setAdminParaExcluir(null)}
+                disabled={excluindo}
+                className="rounded-xl border border-white/15 bg-white/10 px-5 py-3 text-sm font-semibold text-white transition hover:bg-white/15 disabled:opacity-50"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
                 onClick={confirmarExclusao}
                 disabled={excluindo}
-                className="
-                  inline-flex items-center justify-center gap-2
-                  rounded-xl bg-red-500/80
-                  px-5 py-3
-                  text-sm font-semibold text-white
-                  transition hover:bg-red-500
-                  disabled:cursor-not-allowed disabled:opacity-60
-                "
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-red-500/85 px-5 py-3 text-sm font-semibold text-white transition hover:bg-red-500 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {excluindo ? (
                   <>
@@ -1336,6 +1894,19 @@ export default function MinhaAreaAdmin() {
               </button>
             </div>
           </section>
+        </div>
+      )}
+
+      {tooltipAcao && (
+        <div
+          role="tooltip"
+          className="pointer-events-none fixed z-[200] -translate-x-1/2 rounded-lg border border-white/15 bg-[#17251F] px-3 py-2 text-xs font-medium leading-4 text-white shadow-2xl"
+          style={{
+            top: tooltipAcao.topo,
+            left: tooltipAcao.esquerda,
+          }}
+        >
+          {tooltipAcao.texto}
         </div>
       )}
     </main>

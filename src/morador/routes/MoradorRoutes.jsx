@@ -5,6 +5,11 @@ import {
 } from "react-router-dom";
 
 import MoradorLayout from "@/morador/components/MoradorLayout";
+import MoradorComunicados from "@/morador/pages/MoradorComunicados";
+
+/* =========================================================
+   PÁGINAS PROVISÓRIAS
+========================================================= */
 
 function MoradorEmConstrucao() {
   return (
@@ -20,27 +25,36 @@ function MoradorEmConstrucao() {
   );
 }
 
+/* =========================================================
+   ROTAS DO MORADOR
+========================================================= */
+
 export default function MoradorRoutes() {
   return (
     <Routes>
-      <Route
-        element={
-          <MoradorLayout />
-        }
-      >
+      <Route element={<MoradorLayout />}>
+
+        {/* INÍCIO */}
+
         <Route
           index
-          element={
-            <MoradorEmConstrucao />
-          }
+          element={<MoradorEmConstrucao />}
         />
+
+        {/* COMUNICADOS */}
+
+        <Route
+          path="comunicados"
+          element={<MoradorComunicados />}
+        />
+
+        {/* DEMAIS PÁGINAS */}
 
         <Route
           path="*"
-          element={
-            <MoradorEmConstrucao />
-          }
+          element={<MoradorEmConstrucao />}
         />
+
       </Route>
     </Routes>
   );

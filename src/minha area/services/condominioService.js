@@ -1,8 +1,5 @@
-import { db } from "@/auth/firebase";
 
-import {
-  excluirUsuarioAdministrativo,
-} from "@/auth/moradaApi";
+import { db } from "@/auth/firebase";
 
 import {
   collection,
@@ -89,6 +86,12 @@ export async function listarCondominios() {
 ====================================================== */
 
 export async function buscarCondominio(id) {
+  if (!id) {
+    throw new Error(
+      "Não foi possível identificar o condomínio."
+    );
+  }
+
   const referencia = doc(
     db,
     CONDOMINIOS_COLLECTION,
@@ -168,6 +171,8 @@ export async function criarCondominio(dados) {
 
     emailResponsavelAdmin,
 
+    ativo: dadosCondominio.ativo !== false,
+
     acessoAdministrativo: {
       identificador: gerarIdentificadorAdministrativo(nome),
 
@@ -208,6 +213,12 @@ export async function criarCondominio(dados) {
 ====================================================== */
 
 export async function editarCondominio(id, dados) {
+  if (!id) {
+    throw new Error(
+      "Não foi possível identificar o condomínio para edição."
+    );
+  }
+
   const referenciaPrivada = doc(
     db,
     CONDOMINIOS_COLLECTION,
@@ -330,14 +341,20 @@ export async function editarCondominio(id, dados) {
 }
 
 /* ======================================================
-   EXCLUIR CONDOMÍNIO
-   Remove também o administrador principal vinculado.
+   ALTERAR STATUS DO CONDOMÍNIO
+   Preserva todos os documentos e vínculos.
 ====================================================== */
 
-export async function excluirCondominio(id) {
+async function alterarStatusCondominio(id, ativo) {
   if (!id) {
     throw new Error(
-      "Não foi possível identificar o condomínio para exclusão."
+      "Não foi possível identificar o condomínio."
+    );
+  }
+
+  if (typeof ativo !== "boolean") {
+    throw new Error(
+      "O status informado para o condomínio é inválido."
     );
   }
 
@@ -353,55 +370,75 @@ export async function excluirCondominio(id) {
     id
   );
 
-  /*
-   * Primeiro consulta o documento privado para identificar
-   * o administrador principal vinculado.
-   */
-
   const snapshot = await getDoc(referenciaPrivada);
 
   if (!snapshot.exists()) {
     throw new Error(
-      "O condomínio não foi encontrado para exclusão."
+      "O condomínio não foi encontrado."
     );
   }
 
-  const dadosCondominio = snapshot.data();
+  const dadosAtuais = snapshot.data();
 
-  const adminUid = normalizarTexto(
-    dadosCondominio.acessoAdministrativo?.adminUid
-  );
+  const dadosAtualizados = {
+    ...dadosAtuais,
+    ativo,
+  };
 
   /*
-   * Se existir administrador vinculado, solicita ao Worker
-   * a exclusão da conta no Authentication e do perfil no
-   * Firestore.
+   * Atualiza o documento privado e o catálogo público
+   * na mesma operação.
    *
-   * Se o Worker não concluir a exclusão, o condomínio
-   * permanece cadastrado.
-   */
-
-  if (adminUid) {
-    await excluirUsuarioAdministrativo({
-      uid: adminUid,
-    });
-  }
-
-  /*
-   * Depois que o acesso administrativo for tratado,
-   * remove o condomínio privado e seu catálogo público.
+   * Nenhum usuário, unidade ou histórico é apagado.
    */
 
   const batch = writeBatch(db);
 
-  batch.delete(referenciaPrivada);
+  batch.update(referenciaPrivada, {
+    ativo,
+    status: ativo ? "Ativo" : "Inativo",
+    updatedAt: serverTimestamp(),
+  });
 
-  batch.delete(referenciaPublica);
+  batch.set(
+    referenciaPublica,
+    criarDadosPublicos(dadosAtualizados)
+  );
 
   await batch.commit();
 
   return {
     id,
-    administradorExcluido: Boolean(adminUid),
+    ativo,
+    arquivado: !ativo,
+    reativado: ativo,
   };
+}
+
+/* ======================================================
+   ARQUIVAR CONDOMÍNIO
+   Preserva usuários, unidades, vínculos e histórico.
+====================================================== */
+
+export async function arquivarCondominio(id) {
+  return alterarStatusCondominio(id, false);
+}
+
+/* ======================================================
+   REATIVAR CONDOMÍNIO
+   Recupera o acesso utilizando os vínculos existentes.
+====================================================== */
+
+export async function reativarCondominio(id) {
+  return alterarStatusCondominio(id, true);
+}
+
+/* ======================================================
+   COMPATIBILIDADE COM O NOME ANTIGO
+   A função antiga não exclui mais documentos.
+   Agora apenas arquiva o condomínio.
+====================================================== */
+
+export async function excluirCondominio(id) {
+  return arquivarCondominio(id);
 }

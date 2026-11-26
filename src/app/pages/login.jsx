@@ -283,15 +283,6 @@ export default function Login() {
       return;
     }
 
-    const usandoEmail = identificador.includes("@");
-
-    if (!condominioSelecionado && !usandoEmail) {
-      setErro(
-        "Para entrar com CPF, selecione seu condomínio."
-      );
-      return;
-    }
-
     setCarregando(true);
 
     try {

@@ -4,33 +4,21 @@ import { NavLink, useNavigate } from "react-router-dom";
 
 import {
   LayoutDashboard,
-  Users,
-  Building2,
-  Landmark,
+  ClipboardList,
+  Wallet,
   Package,
   CalendarDays,
   Megaphone,
   ShieldCheck,
+  BookOpen,
+  UserRound,
   LogOut,
 } from "lucide-react";
 
 import useAuth from "@/auth/AuthContext";
-
 import logoAdmin from "@/assets/logo-morada-admin.png";
-import logoMorada from "@/assets/logo-morada-app.png";
 
-/* ======================================================
-   IDENTIDADE VISUAL MORADA OFICIAL
-====================================================== */
-
-const VERDE = "#6F9272";
-const VERDE_HOVER = "#5C7D60";
-
-/* ======================================================
-   MENU ADMINISTRATIVO
-====================================================== */
-
-const items = [
+const itensPortariaSindico = [
   {
     path: "/admin",
     label: "Início",
@@ -39,18 +27,8 @@ const items = [
   },
   {
     path: "/admin/cadastros",
-    label: "Cadastros",
-    icon: Users,
-  },
-  {
-    path: "/admin/condominio",
-    label: "Condomínio",
-    icon: Building2,
-  },
-  {
-    path: "/admin/financeiro",
-    label: "Financeiro",
-    icon: Landmark,
+    label: "Moradores",
+    icon: ClipboardList,
   },
   {
     path: "/admin/entregas",
@@ -68,23 +46,46 @@ const items = [
     icon: Megaphone,
   },
   {
+    path: "/admin/regras",
+    label: "Regras",
+    icon: BookOpen,
+  },
+  {
     path: "/admin/seguranca",
     label: "Segurança",
     icon: ShieldCheck,
   },
+  {
+    path: "/admin/conta",
+    label: "Conta",
+    icon: UserRound,
+  },
 ];
 
-/* ======================================================
-   SIDEBAR ADMIN
-====================================================== */
+const itensFinanceiro = [
+  {
+    path: "/admin",
+    label: "Início",
+    icon: LayoutDashboard,
+    end: true,
+  },
+  {
+    path: "/admin/financeiro",
+    label: "Financeiro",
+    icon: Wallet,
+  },
+];
 
 export default function AdminSidebar() {
-  const { logout } = useAuth();
+  const { user, logout } = useAuth();
   const navigate = useNavigate();
 
-  /* ====================================================
-     SAIR DA CONTA
-  ==================================================== */
+  const perfil = user?.role;
+
+  const items =
+    perfil === "financeiro"
+      ? itensFinanceiro
+      : itensPortariaSindico;
 
   function handleLogout() {
     logout();
@@ -109,101 +110,67 @@ export default function AdminSidebar() {
         rounded-[28px]
         border
         border-white/15
-        bg-[#18241F]/55
-        shadow-[0_18px_50px_rgba(0,0,0,0.28)]
+        bg-white/20
         backdrop-blur-2xl
+        shadow-[0_18px_50px_rgba(20,30,25,0.12)]
         lg:flex
       "
     >
-      {/* =================================================
-          CAMADA DE VIDRO
-      ================================================= */}
+      {/* =====================================================
+          EFEITO DE VIDRO
+      ===================================================== */}
 
       <div
-        aria-hidden="true"
         className="
           pointer-events-none
           absolute
           inset-0
-          z-0
           bg-gradient-to-b
           from-white/[0.10]
-          via-white/[0.025]
-          to-black/[0.20]
+          via-white/[0.04]
+          to-white/[0.02]
         "
       />
 
-      {/* BRILHO SUTIL */}
-
-      <div
-        aria-hidden="true"
-        className="
-          pointer-events-none
-          absolute
-          inset-x-0
-          top-0
-          z-0
-          h-40
-          bg-gradient-to-b
-          from-white/[0.045]
-          to-transparent
-        "
-      />
-
-      {/* =================================================
+      {/* =====================================================
           LOGO
-      ================================================= */}
+      ===================================================== */}
 
       <div
         className="
           relative
-          z-10
-          flex
           shrink-0
-          items-center
+          flex
           justify-center
           px-4
+          pt-5
           pb-7
-          pt-6
         "
       >
         <img
           src={logoAdmin}
-          alt="Morada Administração"
-          onError={(event) => {
-            const imagem = event.currentTarget;
-
-            if (imagem.dataset.fallbackApplied !== "true") {
-              imagem.dataset.fallbackApplied = "true";
-              imagem.src = logoMorada;
-            }
-          }}
+          alt="Morada Oficial"
           className="
-            block
-            h-auto
             w-full
-            max-w-[225px]
+            max-w-[235px]
             object-contain
-            drop-shadow-[0_8px_24px_rgba(0,0,0,0.30)]
+            drop-shadow-[0_8px_22px_rgba(0,0,0,0.20)]
           "
         />
       </div>
 
-      {/* =================================================
-          NAVEGAÇÃO
-      ================================================= */}
+      {/* =====================================================
+          MENU
+      ===================================================== */}
 
       <nav
-        aria-label="Menu administrativo"
         className="
           relative
-          z-10
-          min-h-0
           flex-1
           space-y-2
           overflow-y-auto
           px-4
-          pb-5
+          pb-4
         "
       >
         {items.map((item) => {
@@ -215,83 +182,68 @@ export default function AdminSidebar() {
               to={item.path}
               end={item.end}
               className={({ isActive }) =>
-                `
-                  group
-                  flex
-                  min-h-[46px]
-                  w-full
-                  items-center
-                  gap-4
-                  rounded-xl
-                  px-4
-                  py-3
-                  text-[13px]
-                  transition-all
-                  duration-300
-                  focus-visible:outline-none
-                  focus-visible:ring-2
-                  focus-visible:ring-[#6F9272]
-                  focus-visible:ring-offset-2
-                  focus-visible:ring-offset-transparent
-                  ${
-                    isActive
-                      ? `
-                        bg-[#6F9272]
-                        font-semibold
-                        text-white
-                        shadow-[0_8px_22px_rgba(111,146,114,0.25)]
-                      `
-                      : `
-                        bg-transparent
-                        font-medium
-                        text-white/80
-                        hover:bg-white/[0.09]
-                        hover:text-white
-                      `
-                  }
-                `
+                isActive
+                  ? `
+                    flex
+                    items-center
+                    gap-4
+                    rounded-xl
+                    bg-[#6F9272]
+                    px-4
+                    py-3
+                    text-[14px]
+                    font-semibold
+                    text-[#FFFFFF]
+                    shadow-[0_8px_22px_rgba(111,146,114,0.22)]
+                    transition-all
+                    duration-300
+                    hover:bg-[#5C7D60]
+                  `
+                  : `
+                    flex
+                    items-center
+                    gap-4
+                    rounded-xl
+                    px-4
+                    py-3
+                    text-[14px]
+                    font-medium
+                    text-[#FFFFFF]
+                    transition-all
+                    duration-300
+                    hover:bg-white/[0.09]
+                    hover:text-[#FFFFFF]
+                  `
               }
             >
-              {({ isActive }) => (
-                <>
-                  <Icon
-                    className={`
-                      h-5
-                      w-5
-                      shrink-0
-                      transition-colors
-                      duration-300
-                      ${
-                        isActive
-                          ? "text-white"
-                          : "text-white/85 group-hover:text-white"
-                      }
-                    `}
-                    strokeWidth={1.8}
-                  />
+              <Icon
+                className="
+                  h-[22px]
+                  w-[22px]
+                  shrink-0
+                  text-[#FFFFFF]
+                "
+                strokeWidth={1.8}
+              />
 
-                  <span className="truncate">
-                    {item.label}
-                  </span>
-                </>
-              )}
+              <span className="text-[#FFFFFF]">
+                {item.label}
+              </span>
             </NavLink>
           );
         })}
       </nav>
 
-      {/* =================================================
+      {/* =====================================================
           BOTÃO SAIR
-      ================================================= */}
+      ===================================================== */}
 
       <div
         className="
           relative
-          z-10
           shrink-0
           px-4
-          pb-5
-          pt-3
+          py-5
         "
       >
         <button
@@ -299,35 +251,36 @@ export default function AdminSidebar() {
           onClick={handleLogout}
           className="
             flex
-            min-h-[46px]
             w-full
             items-center
             justify-center
-            gap-3
+            gap-2
             rounded-xl
             bg-[#6F9272]
             px-4
             py-3
-            text-[13px]
+            text-[14px]
             font-semibold
-            text-white
-            shadow-[0_8px_22px_rgba(111,146,114,0.18)]
+            text-[#FFFFFF]
+            shadow-[0_8px_22px_rgba(111,146,114,0.20)]
             transition-all
             duration-300
             hover:bg-[#5C7D60]
-            hover:shadow-[0_8px_24px_rgba(111,146,114,0.28)]
             active:scale-[0.98]
-            focus-visible:outline-none
-            focus-visible:ring-2
-            focus-visible:ring-white/70
           "
         >
           <LogOut
-            className="h-[18px] w-[18px]"
+            className="
+              h-[20px]
+              w-[20px]
+              text-[#FFFFFF]
+            "
             strokeWidth={1.8}
           />
 
-          <span>Sair</span>
+          <span className="text-[#FFFFFF]">
+            Sair
+          </span>
         </button>
       </div>
     </aside>

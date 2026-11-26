@@ -1,13 +1,14 @@
-
 import React from "react";
 import { NavLink, useNavigate } from "react-router-dom";
+
 import {
   LayoutDashboard,
   Building2,
   Headset,
   Settings,
   LogOut,
-  Users,
+  UserRound,
+  UsersRound,
 } from "lucide-react";
 
 import useAuth from "@/auth/AuthContext";
@@ -26,19 +27,19 @@ const items = [
     icon: Building2,
   },
   {
-    path: "/minha-area/chamados",
-    label: "Chamados",
-    icon: Headset,
-  },
-  {
     path: "/minha-area/admin",
     label: "Admin",
-    icon: Building2,
+    icon: UserRound,
   },
   {
     path: "/minha-area/morador",
     label: "Morador",
-    icon: Users,
+    icon: UsersRound,
+  },
+  {
+    path: "/minha-area/chamados",
+    label: "Chamados",
+    icon: Headset,
   },
   {
     path: "/minha-area/configuracoes",

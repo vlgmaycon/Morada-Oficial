@@ -13,19 +13,18 @@ import {
 } from "firebase/auth";
 
 import {
-  collection,
   doc,
   getDoc,
-  getDocs,
-  limit,
-  query,
+  onSnapshot,
   updateDoc,
-  where,
 } from "firebase/firestore";
 
 import { auth, db } from "@/auth/firebase";
 
 const AuthContext = createContext(null);
+
+const WORKER_URL =
+  "https://morada-oficial-api.vlgmaycon1.workers.dev";
 
 /* =========================================================
    UTILITÁRIOS
@@ -39,15 +38,75 @@ function normalizarCPF(valor) {
   return String(valor || "").replace(/\D/g, "");
 }
 
+function normalizarStatus(valor) {
+  return String(valor || "")
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+}
+
 function obterIdRegistro(registro) {
   if (!registro) return "";
 
   return registro.id || registro._id || registro.ID || "";
 }
 
+function registroEstaAtivo(registro) {
+  if (!registro) return false;
+
+  const foiExcluido =
+    registro.deleted === true ||
+    String(registro.deleted || "").trim().toLowerCase() === "true";
+
+  if (foiExcluido) return false;
+
+  const ativo = String(registro.ativo ?? "").trim().toLowerCase();
+  const active = String(registro.active ?? "").trim().toLowerCase();
+
+  if (
+    registro.ativo === false ||
+    registro.active === false ||
+    ativo === "false" ||
+    active === "false"
+  ) {
+    return false;
+  }
+
+  const status = normalizarStatus(registro.status);
+
+  const statusInativos = [
+    "inativo",
+    "inactive",
+    "bloqueado",
+    "blocked",
+    "desativado",
+    "arquivado",
+    "archived",
+    "excluido",
+    "excluida",
+    "deleted",
+    "removed",
+  ];
+
+  return !statusInativos.includes(status);
+}
+
+function usuarioEstaAtivo(usuario) {
+  return registroEstaAtivo(usuario);
+}
+
+function condominioEstaAtivo(condominio) {
+  return registroEstaAtivo(condominio);
+}
+
+/* =========================================================
+   IDENTIFICAR PERFIL DO USUÁRIO
+========================================================= */
+
 function obterPerfilUsuario(usuario) {
   const perfil = usuario?.perfil || usuario?.role || "Morador";
-  const perfilNormalizado = String(perfil).trim().toLowerCase();
+  const perfilNormalizado = normalizarStatus(perfil);
 
   if (
     perfilNormalizado === "administrador" ||
@@ -56,15 +115,25 @@ function obterPerfilUsuario(usuario) {
     return "admin";
   }
 
-  if (
-    perfilNormalizado === "sindico" ||
-    perfilNormalizado === "síndico"
-  ) {
+  if (perfilNormalizado === "sindico") {
     return "sindico";
   }
 
-  if (perfilNormalizado === "portaria") {
+  if (
+    perfilNormalizado === "portaria" ||
+    perfilNormalizado === "porteiro"
+  ) {
     return "portaria";
+  }
+
+  if (
+    perfilNormalizado === "financeiro" ||
+    perfilNormalizado === "administradora financeira" ||
+    perfilNormalizado === "administrador financeiro" ||
+    perfilNormalizado === "administradora_financeira" ||
+    perfilNormalizado === "administrador_financeiro"
+  ) {
+    return "financeiro";
   }
 
   if (
@@ -75,28 +144,6 @@ function obterPerfilUsuario(usuario) {
   }
 
   return "morador";
-}
-
-function usuarioEstaAtivo(usuario) {
-  if (!usuario) return false;
-
-  if (
-    usuario.ativo === false ||
-    usuario.active === false
-  ) {
-    return false;
-  }
-
-  const status = String(usuario.status || "")
-    .trim()
-    .toLowerCase();
-
-  return ![
-    "inativo",
-    "inactive",
-    "bloqueado",
-    "blocked",
-  ].includes(status);
 }
 
 function obterNomeUsuario(usuario) {
@@ -125,6 +172,7 @@ const PERFIS_ADMINISTRATIVOS = [
   "admin",
   "sindico",
   "portaria",
+  "financeiro",
 ];
 
 /* =========================================================
@@ -141,15 +189,21 @@ function criarContaDoUsuario(
   return {
     id: obterIdRegistro(usuario) || firebaseUser?.uid || "",
     uid: firebaseUser?.uid || "",
+
     name: obterNomeUsuario(usuario),
     nome: obterNomeUsuario(usuario),
+
     email: firebaseUser?.email || usuario?.email || "",
+
     role,
     perfil: usuario?.perfil || role,
+
     telefone: usuario?.telefone || "",
     cpf: usuario?.cpf || "",
+
     bloco: usuario?.bloco || "",
     apartamento: usuario?.apartamento || "",
+
     tipoUnidade: usuario?.tipoUnidade || "",
     unidadeId: usuario?.unidadeId || "",
     unidade: usuario?.unidade || null,
@@ -157,7 +211,7 @@ function criarContaDoUsuario(
     condominio_id: obterCondominioId(usuario, condominio),
     condominio_nome: obterCondominioNome(usuario, condominio),
 
-    ativo: usuario?.ativo !== false && usuario?.active !== false,
+    ativo: usuarioEstaAtivo(usuario),
 
     foto: usuario?.foto || firebaseUser?.photoURL || "",
 
@@ -174,65 +228,82 @@ function criarContaDoUsuario(
 }
 
 /* =========================================================
-   BUSCAR USUÁRIO POR CPF
+   VALIDAR LOGIN POR CPF NO WORKER
 ========================================================= */
 
-async function buscarUsuarioPorCPF(cpfInformado) {
+async function validarLoginPorCPF(cpfInformado, senha) {
   const cpf = normalizarCPF(cpfInformado);
 
-  if (cpf.length !== 11) return null;
+  if (cpf.length !== 11) {
+    throw new Error("CPF ou senha incorretos.");
+  }
 
-  const usuariosRef = collection(db, "usuarios");
+  let resposta;
 
   try {
-    const consultaNormalizada = query(
-      usuariosRef,
-      where("cpf_normalizado", "==", cpf),
-      limit(1)
+    resposta = await fetch(`${WORKER_URL}/auth/login-cpf`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        cpf,
+        senha,
+      }),
+    });
+  } catch (erro) {
+    console.error(
+      "[LOGIN CPF] Erro de conexão:",
+      erro?.message
     );
 
-    const resultado = await getDocs(consultaNormalizada);
-
-    if (!resultado.empty) {
-      const documento = resultado.docs[0];
-
-      return {
-        id: documento.id,
-        data: documento.data(),
-      };
-    }
-  } catch (erro) {
-    console.warn(
-      "Aviso ao consultar CPF normalizado:",
-      erro?.code || erro?.message
+    throw new Error(
+      "Não foi possível validar seu CPF no momento. Tente novamente."
     );
   }
 
+  let resultado;
+
   try {
-    const consultaCPF = query(
-      usuariosRef,
-      where("cpf", "==", cpf),
-      limit(1)
-    );
-
-    const resultado = await getDocs(consultaCPF);
-
-    if (!resultado.empty) {
-      const documento = resultado.docs[0];
-
-      return {
-        id: documento.id,
-        data: documento.data(),
-      };
-    }
-  } catch (erro) {
-    console.warn(
-      "Aviso ao consultar CPF:",
-      erro?.code || erro?.message
+    resultado = await resposta.json();
+  } catch {
+    throw new Error(
+      "Não foi possível validar seu CPF no momento. Tente novamente."
     );
   }
 
-  return null;
+  if (
+    !resposta.ok ||
+    !resultado?.ok ||
+    !resultado?.email
+  ) {
+    if (
+      resultado?.error === "INVALID_CPF_LOGIN" ||
+      resposta.status === 401
+    ) {
+      throw new Error("CPF ou senha incorretos.");
+    }
+
+    if (resposta.status === 403) {
+      throw new Error(
+        "Seu acesso não está autorizado. Verifique a situação do seu cadastro."
+      );
+    }
+
+    throw new Error(
+      "Não foi possível validar seu CPF no momento. Tente novamente."
+    );
+  }
+
+  const email = normalizarEmail(resultado.email);
+
+  if (!email || !email.includes("@")) {
+    throw new Error(
+      "Não foi possível identificar o e-mail vinculado ao cadastro."
+    );
+  }
+
+  return email;
 }
 
 /* =========================================================
@@ -316,7 +387,9 @@ async function registrarUltimoAcesso(uid) {
   try {
     await updateDoc(
       doc(db, "usuarios", uid),
-      { ultimo_acesso: agora }
+      {
+        ultimo_acesso: agora,
+      }
     );
   } catch (erro) {
     console.warn(
@@ -329,6 +402,26 @@ async function registrarUltimoAcesso(uid) {
 }
 
 /* =========================================================
+   ENCERRAR SESSÃO COM SEGURANÇA
+========================================================= */
+
+async function encerrarSessao(uid) {
+  try {
+    if (
+      auth.currentUser &&
+      (!uid || auth.currentUser.uid === uid)
+    ) {
+      await signOut(auth);
+    }
+  } catch (erro) {
+    console.error(
+      "[AUTH] Erro ao encerrar sessão:",
+      erro?.code || erro?.message
+    );
+  }
+}
+
+/* =========================================================
    PROVIDER
 ========================================================= */
 
@@ -337,42 +430,102 @@ export function AuthProvider({ children }) {
   const [carregando, setCarregando] = useState(true);
 
   /* =======================================================
-     RESTAURAR SESSÃO
+     RESTAURAR E MONITORAR SESSÃO
   ======================================================= */
 
   useEffect(() => {
     let desmontado = false;
+    let geracao = 0;
+
+    let pararMonitorUsuario = null;
+    let pararMonitorCondominio = null;
+
+    function limparMonitoramento() {
+      if (pararMonitorUsuario) {
+        pararMonitorUsuario();
+        pararMonitorUsuario = null;
+      }
+
+      if (pararMonitorCondominio) {
+        pararMonitorCondominio();
+        pararMonitorCondominio = null;
+      }
+    }
 
     const unsubscribe = onAuthStateChanged(
       auth,
       async (firebaseUser) => {
-        try {
-          if (!firebaseUser) {
-            if (!desmontado) setUser(null);
-            return;
+        const minhaGeracao = ++geracao;
+
+        limparMonitoramento();
+
+        if (!firebaseUser) {
+          if (!desmontado) {
+            setUser(null);
+            setCarregando(false);
           }
+
+          return;
+        }
+
+        if (!desmontado) {
+          setCarregando(true);
+        }
+
+        let sessaoEncerrada = false;
+
+        async function bloquearAcesso() {
+          if (sessaoEncerrada) return;
+
+          sessaoEncerrada = true;
+
+          limparMonitoramento();
+
+          await encerrarSessao(firebaseUser.uid);
+
+          if (
+            !desmontado &&
+            minhaGeracao === geracao
+          ) {
+            setUser(null);
+            setCarregando(false);
+          }
+        }
+
+        try {
+          /* ===============================================
+             BUSCAR PERFIL
+          =============================================== */
 
           const usuarioEncontrado =
             await buscarUsuarioPorUID(firebaseUser.uid);
 
-          if (!usuarioEncontrado) {
-            await signOut(auth);
+          if (
+            desmontado ||
+            minhaGeracao !== geracao
+          ) {
+            return;
+          }
 
-            if (!desmontado) setUser(null);
+          if (!usuarioEncontrado) {
+            await bloquearAcesso();
             return;
           }
 
           const dados = usuarioEncontrado.data;
 
           if (!usuarioEstaAtivo(dados)) {
-            await signOut(auth);
-
-            if (!desmontado) setUser(null);
+            await bloquearAcesso();
             return;
           }
 
           const role = obterPerfilUsuario(dados);
+
           let condominioAtual = null;
+
+          /* ===============================================
+             VALIDAR CONDOMÍNIO
+          =============================================== */
 
           if (role !== "super_admin") {
             const condominioId =
@@ -381,9 +534,7 @@ export function AuthProvider({ children }) {
               "";
 
             if (!condominioId) {
-              await signOut(auth);
-
-              if (!desmontado) setUser(null);
+              await bloquearAcesso();
               return;
             }
 
@@ -391,15 +542,24 @@ export function AuthProvider({ children }) {
               await buscarCondominioPorId(condominioId);
 
             if (
-              !condominioAtual ||
-              condominioAtual.ativo === false
+              desmontado ||
+              minhaGeracao !== geracao
             ) {
-              await signOut(auth);
+              return;
+            }
 
-              if (!desmontado) setUser(null);
+            if (
+              !condominioAtual ||
+              !condominioEstaAtivo(condominioAtual)
+            ) {
+              await bloquearAcesso();
               return;
             }
           }
+
+          /* ===============================================
+             CRIAR CONTA
+          =============================================== */
 
           const account = criarContaDoUsuario(
             {
@@ -410,28 +570,195 @@ export function AuthProvider({ children }) {
             condominioAtual
           );
 
-          if (!desmontado) setUser(account);
+          if (!desmontado) {
+            setUser(account);
+          }
+
+          /* ===============================================
+             MONITORAR ALTERAÇÕES DO PERFIL
+          =============================================== */
+
+          pararMonitorUsuario = onSnapshot(
+            doc(db, "usuarios", firebaseUser.uid),
+
+            async (snapshot) => {
+              if (
+                desmontado ||
+                minhaGeracao !== geracao ||
+                sessaoEncerrada
+              ) {
+                return;
+              }
+
+              if (!snapshot.exists()) {
+                await bloquearAcesso();
+                return;
+              }
+
+              const dadosAtualizados = snapshot.data();
+
+              if (!usuarioEstaAtivo(dadosAtualizados)) {
+                await bloquearAcesso();
+                return;
+              }
+
+              const novoRole =
+                obterPerfilUsuario(dadosAtualizados);
+
+              if (
+                novoRole === "super_admin" &&
+                role !== "super_admin"
+              ) {
+                await bloquearAcesso();
+                return;
+              }
+
+              if (
+                novoRole !== "super_admin" &&
+                !condominioAtual
+              ) {
+                await bloquearAcesso();
+                return;
+              }
+
+              const contaAtualizada =
+                criarContaDoUsuario(
+                  {
+                    ...dadosAtualizados,
+                    id: snapshot.id,
+                  },
+                  firebaseUser,
+                  condominioAtual
+                );
+
+              if (!desmontado) {
+                setUser(contaAtualizada);
+              }
+            },
+
+            async (erro) => {
+              console.error(
+                "[AUTH] Erro ao monitorar perfil:",
+                erro?.code || erro?.message
+              );
+
+              if (erro?.code === "permission-denied") {
+                await bloquearAcesso();
+              }
+            }
+          );
+
+          /* ===============================================
+             MONITORAR ALTERAÇÕES DO CONDOMÍNIO
+          =============================================== */
+
+          if (
+            role !== "super_admin" &&
+            condominioAtual?.id
+          ) {
+            pararMonitorCondominio = onSnapshot(
+              doc(
+                db,
+                "condominios",
+                condominioAtual.id
+              ),
+
+              async (snapshot) => {
+                if (
+                  desmontado ||
+                  minhaGeracao !== geracao ||
+                  sessaoEncerrada
+                ) {
+                  return;
+                }
+
+                if (!snapshot.exists()) {
+                  await bloquearAcesso();
+                  return;
+                }
+
+                const dadosCondominio = {
+                  id: snapshot.id,
+                  ...snapshot.data(),
+                };
+
+                if (!condominioEstaAtivo(dadosCondominio)) {
+                  await bloquearAcesso();
+                  return;
+                }
+
+                condominioAtual = dadosCondominio;
+
+                const usuarioAtual =
+                  await buscarUsuarioPorUID(firebaseUser.uid);
+
+                if (
+                  desmontado ||
+                  minhaGeracao !== geracao ||
+                  sessaoEncerrada
+                ) {
+                  return;
+                }
+
+                if (
+                  !usuarioAtual ||
+                  !usuarioEstaAtivo(usuarioAtual.data)
+                ) {
+                  await bloquearAcesso();
+                  return;
+                }
+
+                const contaAtualizada =
+                  criarContaDoUsuario(
+                    {
+                      ...usuarioAtual.data,
+                      id: usuarioAtual.id,
+                    },
+                    firebaseUser,
+                    condominioAtual
+                  );
+
+                if (!desmontado) {
+                  setUser(contaAtualizada);
+                }
+              },
+
+              async (erro) => {
+                console.error(
+                  "[AUTH] Erro ao monitorar condomínio:",
+                  erro?.code || erro?.message
+                );
+
+                if (erro?.code === "permission-denied") {
+                  await bloquearAcesso();
+                }
+              }
+            );
+          }
         } catch (erro) {
           console.error(
             "[AUTH] Erro ao restaurar sessão:",
             erro?.code || erro?.message
           );
 
-          try {
-            await signOut(auth);
-          } catch {
-            // Ignora falha durante o encerramento da sessão.
-          }
-
-          if (!desmontado) setUser(null);
+          await bloquearAcesso();
         } finally {
-          if (!desmontado) setCarregando(false);
+          if (
+            !desmontado &&
+            minhaGeracao === geracao &&
+            !sessaoEncerrada
+          ) {
+            setCarregando(false);
+          }
         }
       }
     );
 
     return () => {
       desmontado = true;
+      geracao++;
+
+      limparMonitoramento();
       unsubscribe();
     };
   }, []);
@@ -460,9 +787,9 @@ export function AuthProvider({ children }) {
       let firebaseUser = null;
       let usuarioFirestore = null;
 
-      /* ===================================================
+      /* ===============================================
          LOGIN POR E-MAIL
-      =================================================== */
+      =============================================== */
 
       if (valor.includes("@")) {
         const email = normalizarEmail(valor);
@@ -480,31 +807,15 @@ export function AuthProvider({ children }) {
         );
       }
 
-      /* ===================================================
+      /* ===============================================
          LOGIN POR CPF
-      =================================================== */
+      =============================================== */
 
       else {
-        const usuarioEncontrado =
-          await buscarUsuarioPorCPF(valor);
-
-        if (!usuarioEncontrado) {
-          throw new Error("CPF não encontrado.");
-        }
-
-        if (!usuarioEstaAtivo(usuarioEncontrado.data)) {
-          throw new Error("Usuário inativo.");
-        }
-
-        const emailUsuario = normalizarEmail(
-          usuarioEncontrado.data?.email
+        const emailUsuario = await validarLoginPorCPF(
+          valor,
+          senha
         );
-
-        if (!emailUsuario) {
-          throw new Error(
-            "O usuário não possui e-mail cadastrado."
-          );
-        }
 
         const resultado = await signInWithEmailAndPassword(
           auth,
@@ -519,9 +830,9 @@ export function AuthProvider({ children }) {
         );
       }
 
-      /* ===================================================
-         DOCUMENTO DO USUÁRIO
-      =================================================== */
+      /* ===============================================
+         VALIDAR DOCUMENTO DO USUÁRIO
+      =============================================== */
 
       if (!usuarioFirestore) {
         throw new Error(
@@ -537,9 +848,9 @@ export function AuthProvider({ children }) {
 
       const role = obterPerfilUsuario(dados);
 
-      /* ===================================================
+      /* ===============================================
          SUPER ADMIN
-      =================================================== */
+      =============================================== */
 
       if (role === "super_admin") {
         if (condominioSelecionado) {
@@ -560,13 +871,13 @@ export function AuthProvider({ children }) {
           await registrarUltimoAcesso(firebaseUser.uid);
 
         setUser(account);
+
         return account;
       }
 
-     
-      /* ===================================================
-         EXIGIR CONDOMÍNIO PARA TODOS OS DEMAIS PERFIS
-      =================================================== */
+      /* ===============================================
+         EXIGIR CONDOMÍNIO
+      =============================================== */
 
       if (!condominioSelecionado) {
         throw new Error(
@@ -574,10 +885,9 @@ export function AuthProvider({ children }) {
         );
       }
 
-
-      /* ===================================================
-         VALIDAR CONDOMÍNIO SELECIONADO
-      =================================================== */
+      /* ===============================================
+         VALIDAR VÍNCULO
+      =============================================== */
 
       const condominioIdUsuario =
         dados.condominio_id ||
@@ -614,9 +924,13 @@ export function AuthProvider({ children }) {
         );
       }
 
-      if (condominioEncontrado.ativo === false) {
-        throw new Error("Este condomínio está inativo.");
+      if (!condominioEstaAtivo(condominioEncontrado)) {
+        throw new Error("Este condomínio está inativo ou arquivado.");
       }
+
+      /* ===============================================
+         CRIAR SESSÃO
+      =============================================== */
 
       const account = criarContaDoUsuario(
         {
@@ -631,6 +945,7 @@ export function AuthProvider({ children }) {
         await registrarUltimoAcesso(firebaseUser.uid);
 
       setUser(account);
+
       return account;
     } catch (error) {
       console.error(
@@ -645,6 +960,7 @@ export function AuthProvider({ children }) {
       }
 
       setUser(null);
+
       throw error;
     }
   }
@@ -680,6 +996,7 @@ export function AuthProvider({ children }) {
     isMorador: user?.role === "morador",
     isSindico: user?.role === "sindico",
     isPortaria: user?.role === "portaria",
+    isFinanceiro: user?.role === "financeiro",
     isSuperAdmin: user?.role === "super_admin",
 
     condominioId: user?.condominio_id || "",
@@ -688,13 +1005,16 @@ export function AuthProvider({ children }) {
     unidadeId: user?.unidadeId || "",
     apartamento: user?.apartamento || "",
     bloco: user?.bloco || "",
+
     perfil: user?.perfil || "",
     telefone: user?.telefone || "",
     cpf: user?.cpf || "",
+
     nome: user?.nome || user?.name || "",
 
     dependentes: user?.dependentes || [],
     veiculos: user?.veiculos || [],
+
     ativo: user?.ativo !== false,
   };
 

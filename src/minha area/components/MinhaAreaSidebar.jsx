@@ -1,8 +1,9 @@
+
 import React from "react";
 import { NavLink, useNavigate } from "react-router-dom";
 
 import {
-  LayoutDashboard,
+  Home,
   Building2,
   Headset,
   Settings,
@@ -12,53 +13,77 @@ import {
 } from "lucide-react";
 
 import useAuth from "@/auth/AuthContext";
-import logoApp from "@/assets/logo-morada-login-app.png";
+import logoApp from "@/assets/logo-morada-superadmin.png";
+
+/* =========================================================
+   MENU DO SUPER ADMIN
+========================================================= */
 
 const items = [
   {
     path: "/minha-area",
     label: "Início",
-    icon: LayoutDashboard,
+    icon: Home,
     end: true,
+    notificationKey: "inicio",
   },
   {
     path: "/minha-area/condominios",
     label: "Condomínios",
     icon: Building2,
+    notificationKey: "condominios",
   },
   {
     path: "/minha-area/admin",
     label: "Admin",
     icon: UserRound,
+    notificationKey: "admin",
   },
   {
     path: "/minha-area/morador",
     label: "Morador",
     icon: UsersRound,
+    notificationKey: "morador",
   },
   {
     path: "/minha-area/chamados",
     label: "Chamados",
     icon: Headset,
+    notificationKey: "chamados",
   },
   {
     path: "/minha-area/configuracoes",
     label: "Configurações",
     icon: Settings,
+    notificationKey: "configuracoes",
   },
 ];
 
-export default function MinhaAreaSidebar() {
+/* =========================================================
+   SIDEBAR DO SUPER ADMIN
+========================================================= */
+
+export default function MinhaAreaSidebar({
+  notificationCounts = {},
+}) {
   const { logout } = useAuth();
   const navigate = useNavigate();
 
-  function handleLogout() {
-    logout();
+  /* =======================================================
+     SAIR DA PLATAFORMA
+  ======================================================= */
+
+  async function handleLogout() {
+    await logout();
 
     navigate("/login", {
       replace: true,
     });
   }
+
+  /* =======================================================
+     RENDERIZAÇÃO
+  ======================================================= */
 
   return (
     <aside
@@ -74,72 +99,62 @@ export default function MinhaAreaSidebar() {
         overflow-hidden
         rounded-[28px]
         border
-        border-white/15
-        bg-white/20
-        backdrop-blur-2xl
-        shadow-[0_18px_50px_rgba(20,30,25,0.12)]
+        border-[#E8E1D7]
+        bg-[#FBF8F2]
+        shadow-[0_10px_35px_rgba(66,65,48,0.10)]
         lg:flex
       "
     >
-      {/* =====================================================
-          EFEITO DE VIDRO
-      ===================================================== */}
+      {/* LOGO */}
 
       <div
         className="
-          pointer-events-none
-          absolute
-          inset-0
-          bg-gradient-to-b
-          from-white/[0.10]
-          via-white/[0.04]
-          to-white/[0.02]
-        "
-      />
-
-      {/* =====================================================
-          LOGO
-      ===================================================== */}
-
-      <div
-        className="
-          relative
-          shrink-0
           flex
+          shrink-0
+          items-center
           justify-center
-          px-4
-          pt-5
+          px-3
+          pt-6
           pb-7
         "
       >
         <img
           src={logoApp}
-          alt="Morada Oficial"
+          alt="Morada Oficial - Super Admin"
           className="
+            block
             w-full
             max-w-[235px]
             object-contain
-            drop-shadow-[0_8px_22px_rgba(0,0,0,0.20)]
           "
         />
       </div>
 
-      {/* =====================================================
-          MENU
-      ===================================================== */}
+      {/* MENU PRINCIPAL */}
 
       <nav
+        aria-label="Menu principal do Super Admin"
         className="
-          relative
+          flex
+          min-h-0
           flex-1
-          space-y-2
+          flex-col
+          gap-2.5
           overflow-y-auto
-          px-4
-          pb-4
+          px-3.5
+          pb-5
         "
       >
         {items.map((item) => {
           const Icon = item.icon;
+
+          const valor = Number(
+            notificationCounts?.[item.notificationKey] || 0
+          );
+
+          const count = Number.isFinite(valor)
+            ? Math.max(0, valor)
+            : 0;
 
           return (
             <NavLink
@@ -147,105 +162,152 @@ export default function MinhaAreaSidebar() {
               to={item.path}
               end={item.end}
               className={({ isActive }) =>
-                isActive
-                  ? `
-                    flex
-                    items-center
-                    gap-4
-                    rounded-xl
-                    bg-[#6F9272]
-                    px-4
-                    py-3
-                    text-[14px]
-                    font-semibold
-                    text-[#FFFFFF]
-                    shadow-[0_8px_22px_rgba(111,146,114,0.22)]
-                    transition-all
-                    duration-300
-                    hover:bg-[#5C7D60]
-                  `
-                  : `
-                    flex
-                    items-center
-                    gap-4
-                    rounded-xl
-                    px-4
-                    py-3
-                    text-[14px]
-                    font-medium
-                    text-[#FFFFFF]
-                    transition-all
-                    duration-300
-                    hover:bg-white/[0.09]
-                    hover:text-[#FFFFFF]
-                  `
+                `
+                  group
+                  flex
+                  min-h-[58px]
+                  shrink-0
+                  items-center
+                  gap-3.5
+                  rounded-[15px]
+                  px-4
+                  py-3
+                  transition-all
+                  duration-200
+                  ${
+                    isActive
+                      ? `
+                        bg-[#71896F]
+                        text-white
+                        shadow-[0_6px_16px_rgba(89,119,88,0.18)]
+                      `
+                      : `
+                        bg-transparent
+                        text-[#505B50]
+                        hover:bg-[#EEF0E8]
+                        hover:text-[#526D53]
+                      `
+                  }
+                `
               }
             >
-              <Icon
-                className="
-                  h-[22px]
-                  w-[22px]
-                  shrink-0
-                  text-[#FFFFFF]
-                "
-                strokeWidth={1.8}
-              />
+              {({ isActive }) => (
+                <>
+                  {/* ÍCONE ORIGINAL */}
 
-              <span className="text-[#FFFFFF]">
-                {item.label}
-              </span>
+                  <Icon
+                    className={`
+                      h-[26px]
+                      w-[26px]
+                      shrink-0
+                      transition-colors
+                      duration-200
+                      ${
+                        isActive
+                          ? "text-white"
+                          : "text-[#71846F] group-hover:text-[#526D53]"
+                      }
+                    `}
+                    strokeWidth={1.8}
+                    aria-hidden="true"
+                  />
+
+                  {/* NOME DO MENU */}
+
+                  <span
+                    className="
+                      min-w-0
+                      flex-1
+                      text-[14.5px]
+                      font-semibold
+                      tracking-[0.1px]
+                    "
+                  >
+                    {item.label}
+                  </span>
+
+                  {/* CONTADOR DE NOTIFICAÇÕES */}
+
+                  {count > 0 && (
+                    <span
+                      aria-label={`${count} notificações não lidas`}
+                      title={`${count} notificações não lidas`}
+                      className="
+                        flex
+                        h-[25px]
+                        min-w-[25px]
+                        shrink-0
+                        items-center
+                        justify-center
+                        rounded-full
+                        bg-[#E98536]
+                        px-1.5
+                        text-[12px]
+                        font-bold
+                        leading-none
+                        text-white
+                        shadow-[0_2px_6px_rgba(217,130,59,0.25)]
+                      "
+                    >
+                      {count > 99 ? "99+" : count}
+                    </span>
+                  )}
+                </>
+              )}
             </NavLink>
           );
         })}
       </nav>
 
-      {/* =====================================================
-          BOTÃO SAIR
-      ===================================================== */}
+      {/* RODAPÉ / SAIR */}
 
       <div
         className="
-          relative
           shrink-0
-          px-4
-          py-5
+          border-t
+          border-[#E8E1D7]
+          px-3.5
+          py-4
         "
       >
         <button
           type="button"
           onClick={handleLogout}
           className="
+            group
             flex
+            min-h-[56px]
             w-full
             items-center
-            justify-center
-            gap-2
-            rounded-xl
-            bg-[#6F9272]
+            gap-3.5
+            rounded-[15px]
             px-4
             py-3
-            text-[14px]
+            text-left
+            text-[14.5px]
             font-semibold
-            text-[#FFFFFF]
-            shadow-[0_8px_22px_rgba(111,146,114,0.20)]
+            text-[#505B50]
             transition-all
-            duration-300
-            hover:bg-[#5C7D60]
-            active:scale-[0.98]
+            duration-200
+            hover:bg-[#F0EBE3]
+            hover:text-[#A56A3B]
           "
         >
           <LogOut
             className="
-              h-[20px]
-              w-[20px]
-              text-[#FFFFFF]
+              h-[26px]
+              w-[26px]
+              shrink-0
+              text-[#788477]
+              transition-colors
+              duration-200
+              group-hover:text-[#A56A3B]
             "
             strokeWidth={1.8}
+            aria-hidden="true"
           />
 
-          <span className="text-[#FFFFFF]">
-            Sair
-          </span>
+          <span>Sair</span>
         </button>
       </div>
     </aside>

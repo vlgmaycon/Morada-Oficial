@@ -1,3 +1,4 @@
+
 import {
   useEffect,
   useMemo,
@@ -42,24 +43,32 @@ const STATUS_CONFIG = {
     label: "Aberto",
     descricao: "Ainda não iniciado",
     icon: CircleAlert,
+    badge: "border-[#F0D9C3] bg-[#FBF0E5] text-[#B96F30]",
+    iconColor: "text-[#D9823B]",
   },
 
   [STATUS.ANDAMENTO]: {
     label: "Em andamento",
     descricao: "Em atendimento",
     icon: Clock3,
+    badge: "border-[#F0D9C3] bg-[#FBF0E5] text-[#B96F30]",
+    iconColor: "text-[#D9823B]",
   },
 
   [STATUS.RESOLVIDO]: {
     label: "Resolvido",
     descricao: "Problema solucionado",
     icon: CheckCircle2,
+    badge: "border-[#D9E6D5] bg-[#EAF1E6] text-[#627A5D]",
+    iconColor: "text-[#71896F]",
   },
 
   [STATUS.FECHADO]: {
     label: "Fechado",
     descricao: "Atendimento encerrado",
     icon: CheckCircle2,
+    badge: "border-[#E5E2DA] bg-[#F2F0EA] text-[#77796F]",
+    iconColor: "text-[#898B82]",
   },
 };
 
@@ -91,31 +100,30 @@ const FILTROS = [
 ];
 
 /* =========================================================
-   PADRÃO GLASS DA MORADA OFICIAL
+   PADRÃO VISUAL MORADA OFICIAL
 ========================================================= */
 
-const CARD_GLASS = `
-  rounded-3xl
-  border border-white/15
-  bg-white/20
-  shadow-[0_10px_35px_rgba(20,30,25,0.12)]
-  backdrop-blur-2xl
+const CARD_CLARO = `
+  rounded-[25px]
+  border border-[#EAE4DB]
+  bg-white
+  shadow-[0_8px_28px_rgba(55,55,45,0.045)]
 `;
 
-const CAMPO_GLASS = `
+const CAMPO_CLARO = `
   w-full
   rounded-2xl
-  border border-white/15
-  bg-white/10
+  border border-[#E2DED5]
+  bg-[#FFFEFC]
   px-4 py-3
-  text-[14px] text-[#FFFFFF]
-  backdrop-blur-xl
+  text-[14px] text-[#394238]
   outline-none
-  transition-all duration-300
-  placeholder:text-white/80
-  focus:border-[#6F9272]
-  focus:bg-white/15
-  focus:ring-2 focus:ring-[#6F9272]/30
+  transition-colors duration-200
+  placeholder:text-[#98988F]
+  focus:border-[#71896F]
+  focus:ring-4 focus:ring-[#71896F]/10
+  disabled:cursor-not-allowed
+  disabled:opacity-60
 `;
 
 /* =========================================================
@@ -127,15 +135,13 @@ export default function Chamados() {
 
   const [chamados, setChamados] = useState([]);
 
-  const [carregando, setCarregando] =
-    useState(true);
+  const [carregando, setCarregando] = useState(true);
 
   const [erro, setErro] = useState("");
 
   const [busca, setBusca] = useState("");
 
-  const [filtro, setFiltro] =
-    useState("todos");
+  const [filtro, setFiltro] = useState("todos");
 
   const [
     chamadoSelecionado,
@@ -178,14 +184,10 @@ export default function Chamados() {
   ======================================================= */
 
   const chamadosFiltrados = useMemo(() => {
-    const termo = busca
-      .trim()
-      .toLowerCase();
+    const termo = busca.trim().toLowerCase();
 
     return chamados.filter((chamado) => {
-      const status = normalizarStatus(
-        chamado.status
-      );
+      const status = normalizarStatus(chamado.status);
 
       const correspondeFiltro =
         filtro === "todos" ||
@@ -231,26 +233,22 @@ export default function Chamados() {
 
       [STATUS.ABERTO]: chamados.filter(
         (item) =>
-          normalizarStatus(item.status) ===
-          STATUS.ABERTO
+          normalizarStatus(item.status) === STATUS.ABERTO
       ).length,
 
       [STATUS.ANDAMENTO]: chamados.filter(
         (item) =>
-          normalizarStatus(item.status) ===
-          STATUS.ANDAMENTO
+          normalizarStatus(item.status) === STATUS.ANDAMENTO
       ).length,
 
       [STATUS.RESOLVIDO]: chamados.filter(
         (item) =>
-          normalizarStatus(item.status) ===
-          STATUS.RESOLVIDO
+          normalizarStatus(item.status) === STATUS.RESOLVIDO
       ).length,
 
       [STATUS.FECHADO]: chamados.filter(
         (item) =>
-          normalizarStatus(item.status) ===
-          STATUS.FECHADO
+          normalizarStatus(item.status) === STATUS.FECHADO
       ).length,
     };
   }, [chamados]);
@@ -260,36 +258,24 @@ export default function Chamados() {
   ======================================================= */
 
   return (
-    <div className="morada-enter space-y-6">
+    <div className="space-y-6 text-[#343A33]">
 
       {/* =====================================================
           CABEÇALHO
       ===================================================== */}
 
       <header className="px-1 pt-1">
-        <h1
-          className="
-            text-3xl
-            font-semibold
-            tracking-[-0.02em]
-            text-[#FFFFFF]
-          "
-        >
+        <p className="text-xs font-semibold uppercase tracking-[0.13em] text-[#84917F]">
+          Minha Área
+        </p>
+
+        <h1 className="mt-1 text-2xl font-semibold tracking-tight text-[#30382F] sm:text-3xl">
           Chamados
         </h1>
 
-        <p
-          className="
-            mt-2
-            max-w-2xl
-            text-sm
-            leading-6
-            text-[#FFFFFF]
-          "
-        >
-          Acompanhe reclamações, feedbacks,
-          sugestões, dúvidas e problemas
-          enviados pelos usuários.
+        <p className="mt-2 max-w-2xl text-sm leading-6 text-[#85877E]">
+          Acompanhe reclamações, feedbacks, sugestões, dúvidas e
+          problemas enviados pelos usuários.
         </p>
       </header>
 
@@ -298,80 +284,44 @@ export default function Chamados() {
       ===================================================== */}
 
       <section className="relative">
-
         <Search
-          className="
-            pointer-events-none
-            absolute
-            left-4
-            top-1/2
-            z-10
-            h-5
-            w-5
-            -translate-y-1/2
-            text-[#FFFFFF]
-          "
+          className="pointer-events-none absolute left-4 top-1/2 z-10 h-5 w-5 -translate-y-1/2 text-[#84917F]"
           strokeWidth={1.8}
         />
 
         <input
           type="text"
           value={busca}
-          onChange={(event) =>
-            setBusca(event.target.value)
-          }
+          onChange={(event) => setBusca(event.target.value)}
           placeholder="Pesquisar chamado..."
           aria-label="Pesquisar chamados"
           className={`
-            ${CAMPO_GLASS}
+            ${CAMPO_CLARO}
             h-12
-            min-h-0
             rounded-full
             py-2
             pl-12
             pr-5
+            shadow-[0_4px_16px_rgba(55,55,45,0.035)]
           `}
         />
-
       </section>
 
       {/* =====================================================
-          BARRA ÚNICA DE FILTROS
+          BARRA DE FILTROS
       ===================================================== */}
 
-      <section
-        className="
-          overflow-hidden
-          rounded-2xl
-          border-2
-          border-[#6F9272]
-          bg-transparent
-          p-1
-        "
-      >
-        <div
-          className="
-            grid
-            grid-cols-2
-            gap-1
-            sm:grid-cols-3
-            xl:grid-cols-5
-          "
-        >
+      <section className="rounded-2xl border border-[#EAE4DB] bg-white p-1.5 shadow-[0_5px_20px_rgba(55,55,45,0.035)]">
+        <div className="grid grid-cols-2 gap-1 sm:grid-cols-3 xl:grid-cols-5">
           {FILTROS.map((item) => {
-            const selecionado =
-              filtro === item.id;
-
-            const quantidade =
-              contadores[item.id] ?? 0;
+            const selecionado = filtro === item.id;
+            const quantidade = contadores[item.id] ?? 0;
 
             return (
               <button
                 key={item.id}
                 type="button"
-                onClick={() =>
-                  setFiltro(item.id)
-                }
+                onClick={() => setFiltro(item.id)}
                 aria-pressed={selecionado}
                 className={`
                   flex
@@ -386,37 +336,21 @@ export default function Chamados() {
                   text-center
                   text-[13px]
                   font-semibold
-                  text-[#FFFFFF]
-                  transition-all
-                  duration-300
+                  transition-colors
+                  duration-200
                   sm:px-3
                   sm:text-[14px]
                   ${
                     selecionado
-                      ? `
-                        bg-[#6F9272]
-                        shadow-[0_8px_22px_rgba(111,146,114,0.20)]
-                      `
-                      : `
-                        bg-transparent
-                        hover:bg-[#6F9272]/15
-                      `
+                      ? "bg-[#71896F] text-white shadow-[0_5px_14px_rgba(89,119,88,0.13)]"
+                      : "bg-transparent text-[#535E50] hover:bg-[#EEF1E9]"
                   }
                 `}
               >
-                <span className="text-[#FFFFFF]">
-                  {item.label}
-                </span>
+                <span>{item.label}</span>
 
-                <span
-                  className="
-                    shrink-0
-                    text-[#FFFFFF]
-                  "
-                >
-                  {carregando
-                    ? "—"
-                    : quantidade}
+                <span className="shrink-0 tabular-nums">
+                  {carregando ? "—" : quantidade}
                 </span>
               </button>
             );
@@ -429,26 +363,10 @@ export default function Chamados() {
       ===================================================== */}
 
       {erro && (
-        <section
-          className={`
-            ${CARD_GLASS}
-            flex
-            items-center
-            gap-3
-            p-5
-          `}
-        >
-          <CircleAlert
-            className="
-              h-5
-              w-5
-              shrink-0
-              text-[#FFFFFF]
-            "
-            strokeWidth={1.8}
-          />
+        <section className="flex items-center gap-3 rounded-2xl border border-[#F0D9C3] bg-[#FBF0E5] p-5">
+          <CircleAlert className="h-5 w-5 shrink-0 text-[#C27A3D]" />
 
-          <p className="text-sm text-[#FFFFFF]">
+          <p className="text-sm text-[#965F32]">
             {erro}
           </p>
         </section>
@@ -459,19 +377,14 @@ export default function Chamados() {
       ===================================================== */}
 
       {carregando && (
-        <section
-          className={`
-            ${CARD_GLASS}
-            flex
-            min-h-[190px]
-            items-center
-            justify-center
-            p-6
-          `}
-        >
-          <p className="text-sm text-[#FFFFFF]">
-            Carregando chamados...
-          </p>
+        <section className={`${CARD_CLARO} flex min-h-[190px] items-center justify-center p-6`}>
+          <div className="text-center">
+            <Clock3 className="mx-auto h-8 w-8 animate-pulse text-[#71896F]" />
+
+            <p className="mt-3 text-sm text-[#85877E]">
+              Carregando chamados...
+            </p>
+          </div>
         </section>
       )}
 
@@ -482,49 +395,18 @@ export default function Chamados() {
       {!carregando &&
         !erro &&
         chamadosFiltrados.length === 0 && (
-          <section
-            className={`
-              ${CARD_GLASS}
-              flex
-              min-h-[260px]
-              flex-col
-              items-center
-              justify-center
-              p-8
-              text-center
-            `}
-          >
-            <Inbox
-              className="
-                h-9
-                w-9
-                text-[#FFFFFF]
-              "
-              strokeWidth={1.6}
-            />
+          <section className={`${CARD_CLARO} flex min-h-[260px] flex-col items-center justify-center p-8 text-center`}>
+            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#F2F0EA] text-[#85877E]">
+              <Inbox className="h-7 w-7" strokeWidth={1.6} />
+            </div>
 
-            <h2
-              className="
-                mt-5
-                text-lg
-                font-semibold
-                text-[#FFFFFF]
-              "
-            >
+            <h2 className="mt-5 text-lg font-semibold text-[#30382F]">
               {busca
                 ? "Nenhum chamado encontrado"
                 : "Nenhum chamado registrado"}
             </h2>
 
-            <p
-              className="
-                mt-2
-                max-w-md
-                text-sm
-                leading-6
-                text-[#FFFFFF]
-              "
-            >
+            <p className="mt-2 max-w-md text-sm leading-6 text-[#85877E]">
               {busca
                 ? "Tente pesquisar por outro termo ou escolha outro filtro."
                 : "Quando um usuário enviar uma reclamação, feedback, sugestão ou problema, ele aparecerá aqui."}
@@ -539,27 +421,14 @@ export default function Chamados() {
       {!carregando &&
         !erro &&
         chamadosFiltrados.length > 0 && (
-          <section
-            className="
-              grid
-              grid-cols-1
-              gap-4
-              xl:grid-cols-2
-            "
-          >
-            {chamadosFiltrados.map(
-              (chamado) => (
-                <ChamadoCard
-                  key={chamado.id}
-                  chamado={chamado}
-                  onAbrir={() =>
-                    setChamadoSelecionado(
-                      chamado
-                    )
-                  }
-                />
-              )
-            )}
+          <section className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+            {chamadosFiltrados.map((chamado) => (
+              <ChamadoCard
+                key={chamado.id}
+                chamado={chamado}
+                onAbrir={() => setChamadoSelecionado(chamado)}
+              />
+            ))}
           </section>
         )}
 
@@ -571,9 +440,7 @@ export default function Chamados() {
         <ChamadoModal
           chamado={chamadoSelecionado}
           user={user}
-          onFechar={() =>
-            setChamadoSelecionado(null)
-          }
+          onFechar={() => setChamadoSelecionado(null)}
         />
       )}
 
@@ -583,21 +450,16 @@ export default function Chamados() {
 
 /* =========================================================
    CARD INDIVIDUAL DO CHAMADO
-   Um único card de glass
 ========================================================= */
 
 function ChamadoCard({
   chamado,
   onAbrir,
 }) {
-  const status =
-    normalizarStatus(chamado.status);
+  const status = normalizarStatus(chamado.status);
 
-  const configuracao =
-    obterConfiguracaoStatus(status);
-
-  const IconeStatus =
-    configuracao.icon;
+  const configuracao = obterConfiguracaoStatus(status);
+  const IconeStatus = configuracao.icon;
 
   const titulo =
     chamado.titulo ||
@@ -629,100 +491,64 @@ function ChamadoCard({
     chamado.detalhes ||
     "Nenhuma descrição informada.";
 
-  const temResposta =
-    Boolean(chamado.respostaAdmin);
+  const temResposta = Boolean(chamado.respostaAdmin);
 
   return (
     <button
       type="button"
       onClick={onAbrir}
       className={`
-        ${CARD_GLASS}
+        ${CARD_CLARO}
         w-full
         overflow-hidden
         p-5
         text-left
-        text-[#FFFFFF]
         transition-all
-        duration-300
-        hover:border-[#6F9272]
+        duration-200
+        hover:border-[#C9D7C5]
+        hover:shadow-[0_12px_30px_rgba(55,55,45,0.08)]
         sm:p-6
       `}
     >
       {/* CABEÇALHO */}
 
-      <div
-        className="
-          flex
-          items-start
-          justify-between
-          gap-4
-        "
-      >
+      <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
-
-          <div
-            className="
-              flex
-              flex-wrap
-              items-center
-              gap-2
-            "
-          >
-            <span
-              className="
-                rounded-full
-                border
-                border-[#6F9272]
-                bg-[#6F9272]/20
-                px-3
-                py-1
-                text-xs
-                font-semibold
-                text-[#FFFFFF]
-              "
-            >
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="rounded-full border border-[#F0D9C3] bg-[#FBF0E5] px-3 py-1 text-xs font-semibold text-[#B96F30]">
               {tipo}
             </span>
 
-            <span className="text-xs text-[#FFFFFF]">
+            <span className="text-xs text-[#98988F]">
               #{String(chamado.id || "").slice(0, 8)}
             </span>
           </div>
 
-          <h2
-            className="
-              mt-3
-              break-words
-              text-lg
-              font-semibold
-              text-[#FFFFFF]
-            "
-          >
+          <h2 className="mt-3 break-words text-lg font-semibold text-[#30382F]">
             {titulo}
           </h2>
-
         </div>
 
-        {/* STATUS COM ÍCONE LIVRE */}
+        {/* STATUS */}
 
         <span
-          className="
+          className={`
             flex
             shrink-0
             items-center
-            gap-2
-            text-[13px]
+            gap-1.5
+            rounded-full
+            border
+            px-3
+            py-1.5
+            text-[11px]
             font-semibold
-            text-[#FFFFFF]
-          "
+            sm:text-xs
+            ${configuracao.badge}
+          `}
         >
           <IconeStatus
-            className="
-              h-5
-              w-5
-              text-[#FFFFFF]
-            "
+            className={`h-4 w-4 ${configuracao.iconColor}`}
             strokeWidth={1.8}
           />
 
@@ -732,110 +558,46 @@ function ChamadoCard({
 
       {/* DESCRIÇÃO */}
 
-      <p
-        className="
-          mt-4
-          line-clamp-2
-          text-sm
-          leading-6
-          text-[#FFFFFF]
-        "
-      >
+      <p className="mt-4 line-clamp-2 text-sm leading-6 text-[#73796F]">
         {descricao}
       </p>
 
       {/* INFORMAÇÕES */}
 
-      <div
-        className="
-          mt-5
-          flex
-          flex-wrap
-          items-center
-          gap-x-3
-          gap-y-2
-          text-xs
-          text-[#FFFFFF]
-        "
-      >
-        <span className="text-[#FFFFFF]">
-          {solicitante}
-        </span>
+      <div className="mt-5 flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-[#85877E]">
+        <span>{solicitante}</span>
 
         {condominio && (
           <>
-            <span className="text-white/80">
-              •
-            </span>
-
-            <span className="text-[#FFFFFF]">
-              {condominio}
-            </span>
+            <span className="text-[#C9BBA8]">•</span>
+            <span>{condominio}</span>
           </>
         )}
 
-        <span className="text-white/80">
-          •
-        </span>
+        <span className="text-[#C9BBA8]">•</span>
 
-        <span className="text-[#FFFFFF]">
-          {formatarData(chamado.createdAt)}
-        </span>
+        <span>{formatarData(chamado.createdAt)}</span>
       </div>
 
-      {/* RETORNO — SEM CARD INTERNO */}
+      {/* RETORNO */}
 
-      <div
-        className="
-          mt-5
-          flex
-          items-center
-          justify-between
-          gap-3
-          border-t
-          border-white/15
-          pt-4
-        "
-      >
-        <div
-          className="
-            flex
-            min-w-0
-            items-center
-            gap-2
-          "
-        >
+      <div className="mt-5 flex items-center justify-between gap-3 border-t border-[#EEE9E1] pt-4">
+        <div className="flex min-w-0 items-center gap-2">
           <MessageCircle
-            className="
-              h-5
-              w-5
-              shrink-0
-              text-[#FFFFFF]
-            "
+            className={`h-5 w-5 shrink-0 ${
+              temResposta ? "text-[#71896F]" : "text-[#D9823B]"
+            }`}
             strokeWidth={1.8}
           />
 
-          <span
-            className="
-              text-[13px]
-              font-medium
-              text-[#FFFFFF]
-            "
-          >
+          <span className="text-[13px] font-medium text-[#62695E]">
             {temResposta
               ? "Retorno registrado"
               : "Aguardando retorno"}
           </span>
         </div>
 
-        <span
-          className="
-            shrink-0
-            text-[13px]
-            font-semibold
-            text-[#FFFFFF]
-          "
-        >
+        <span className="shrink-0 text-[13px] font-semibold text-[#71896F]">
           Ver chamado →
         </span>
       </div>
@@ -852,17 +614,17 @@ function ChamadoModal({
   user,
   onFechar,
 }) {
-  const [resposta, setResposta] =
-    useState(chamado.respostaAdmin || "");
+  const [resposta, setResposta] = useState(
+    chamado.respostaAdmin || ""
+  );
 
-  const [status, setStatus] =
-    useState(normalizarStatus(chamado.status));
+  const [status, setStatus] = useState(
+    normalizarStatus(chamado.status)
+  );
 
-  const [salvando, setSalvando] =
-    useState(false);
+  const [salvando, setSalvando] = useState(false);
 
-  const [erro, setErro] =
-    useState("");
+  const [erro, setErro] = useState("");
 
   const titulo =
     chamado.titulo ||
@@ -933,27 +695,22 @@ function ChamadoModal({
         {
           status,
 
-          respostaAdmin:
-            resposta.trim(),
+          respostaAdmin: resposta.trim(),
 
-          respondidoEm:
-            resposta.trim()
-              ? serverTimestamp()
-              : chamado.respondidoEm ||
-                null,
+          respondidoEm: resposta.trim()
+            ? serverTimestamp()
+            : chamado.respondidoEm || null,
 
-          respondidoPor:
-            resposta.trim()
-              ? {
-                  uid: user?.uid || "",
-                  nome:
-                    user?.nome ||
-                    user?.email ||
-                    "Super Admin",
-                  email: user?.email || "",
-                }
-              : chamado.respondidoPor ||
-                null,
+          respondidoPor: resposta.trim()
+            ? {
+                uid: user?.uid || "",
+                nome:
+                  user?.nome ||
+                  user?.email ||
+                  "Super Admin",
+                email: user?.email || "",
+              }
+            : chamado.respondidoPor || null,
         }
       );
 
@@ -972,6 +729,12 @@ function ChamadoModal({
     }
   }
 
+  const configuracao = obterConfiguracaoStatus(status);
+
+  /* =====================================================
+     INTERFACE DO MODAL
+  ===================================================== */
+
   return (
     <div
       className="
@@ -981,14 +744,12 @@ function ChamadoModal({
         flex
         items-center
         justify-center
-        bg-black/40
+        bg-[#30382F]/40
         p-4
         backdrop-blur-sm
       "
       onMouseDown={(event) => {
-        if (
-          event.target === event.currentTarget
-        ) {
+        if (event.target === event.currentTarget) {
           onFechar();
         }
       }}
@@ -997,145 +758,77 @@ function ChamadoModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="titulo-modal-chamado"
-        className={`
-          relative
+        className="
           flex
           max-h-[90vh]
           w-full
           max-w-3xl
           flex-col
           overflow-hidden
-          ${CARD_GLASS}
-        `}
+          rounded-[25px]
+          border
+          border-[#EAE4DB]
+          bg-[#FFFEFC]
+          shadow-[0_24px_70px_rgba(40,45,35,0.20)]
+        "
       >
-        {/* BRILHO DE VIDRO */}
+        {/* CABEÇALHO */}
 
-        <div
-          className="
-            pointer-events-none
-            absolute
-            inset-0
-            bg-gradient-to-br
-            from-white/[0.08]
-            via-transparent
-            to-white/[0.02]
-          "
-        />
-
-        {/* CABEÇALHO DO MODAL */}
-
-        <div
-          className="
-            relative
-            z-10
-            flex
-            items-start
-            justify-between
-            gap-4
-            border-b
-            border-white/15
-            p-5
-            sm:p-6
-          "
-        >
+        <div className="flex items-start justify-between gap-4 border-b border-[#EEE9E1] bg-[#FBF9F5] p-5 sm:p-6">
           <div className="min-w-0">
-
-            <div
-              className="
-                flex
-                flex-wrap
-                items-center
-                gap-3
-              "
-            >
-              <span
-                className="
-                  rounded-full
-                  border
-                  border-[#6F9272]
-                  bg-[#6F9272]/20
-                  px-3
-                  py-1
-                  text-xs
-                  font-semibold
-                  text-[#FFFFFF]
-                "
-              >
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="rounded-full border border-[#F0D9C3] bg-[#FBF0E5] px-3 py-1 text-xs font-semibold text-[#B96F30]">
                 {tipo}
               </span>
 
-              <span className="break-all text-xs text-[#FFFFFF]">
+              <span className="break-all text-xs text-[#98988F]">
                 #{chamado.id}
               </span>
             </div>
 
             <h2
               id="titulo-modal-chamado"
-              className="
-                mt-3
-                break-words
-                text-xl
-                font-semibold
-                text-[#FFFFFF]
-                sm:text-2xl
-              "
+              className="mt-3 break-words text-xl font-semibold text-[#30382F] sm:text-2xl"
             >
               {titulo}
             </h2>
 
+            <span
+              className={`
+                mt-3
+                inline-flex
+                items-center
+                gap-1.5
+                rounded-full
+                border
+                px-3
+                py-1.5
+                text-xs
+                font-semibold
+                ${configuracao.badge}
+              `}
+            >
+              {configuracao.label}
+            </span>
           </div>
 
           <button
             type="button"
             onClick={onFechar}
             aria-label="Fechar chamado"
-            className="
-              flex
-              h-10
-              w-10
-              shrink-0
-              items-center
-              justify-center
-              rounded-xl
-              text-[#FFFFFF]
-              transition-all
-              hover:bg-white/10
-            "
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-[#85877E] transition-colors hover:bg-[#F0EDE6] hover:text-[#394238]"
           >
-            <X
-              className="h-5 w-5 text-[#FFFFFF]"
-              strokeWidth={1.8}
-            />
+            <X className="h-5 w-5" strokeWidth={1.8} />
           </button>
-
         </div>
 
-        {/* CONTEÚDO DO MODAL */}
+        {/* CONTEÚDO */}
 
-        <div
-          className="
-            relative
-            z-10
-            overflow-y-auto
-            p-5
-            sm:p-6
-          "
-        >
+        <div className="overflow-y-auto p-5 sm:p-6">
 
           {/* INFORMAÇÕES DO SOLICITANTE */}
 
-          <div
-            className="
-              grid
-              grid-cols-1
-              gap-x-6
-              gap-y-4
-              border-b
-              border-white/15
-              pb-5
-              sm:grid-cols-2
-            "
-          >
+          <div className="grid grid-cols-1 gap-x-6 gap-y-4 border-b border-[#EEE9E1] pb-5 sm:grid-cols-2">
             <InfoItem
               label="Solicitante"
               value={solicitante}
@@ -1157,49 +850,27 @@ function ChamadoModal({
 
             <InfoItem
               label="Enviado em"
-              value={formatarDataCompleta(
-                chamado.createdAt
-              )}
+              value={formatarDataCompleta(chamado.createdAt)}
             />
           </div>
 
           {/* RELATO */}
 
-          <section
-            className="
-              border-b
-              border-white/15
-              py-5
-            "
-          >
+          <section className="border-b border-[#EEE9E1] py-5">
             <div className="flex items-center gap-3">
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#EDF2E9] text-[#71896F]">
+                <MessageCircle
+                  className="h-5 w-5"
+                  strokeWidth={1.8}
+                />
+              </div>
 
-              <MessageCircle
-                className="h-5 w-5 text-[#FFFFFF]"
-                strokeWidth={1.8}
-              />
-
-              <h3
-                className="
-                  text-[15px]
-                  font-semibold
-                  text-[#FFFFFF]
-                "
-              >
+              <h3 className="text-[15px] font-semibold text-[#30382F]">
                 Relato do usuário
               </h3>
-
             </div>
 
-            <p
-              className="
-                mt-3
-                whitespace-pre-wrap
-                text-sm
-                leading-7
-                text-[#FFFFFF]
-              "
-            >
+            <p className="mt-3 whitespace-pre-wrap text-sm leading-7 text-[#62695E]">
               {descricao}
             </p>
           </section>
@@ -1207,55 +878,24 @@ function ChamadoModal({
           {/* RETORNO ANTERIOR */}
 
           {chamado.respostaAdmin && (
-            <section
-              className="
-                border-b
-                border-white/15
-                py-5
-              "
-            >
-              <div
-                className="
-                  flex
-                  flex-wrap
-                  items-center
-                  justify-between
-                  gap-3
-                "
-              >
-                <h3
-                  className="
-                    text-[15px]
-                    font-semibold
-                    text-[#FFFFFF]
-                  "
-                >
+            <section className="border-b border-[#EEE9E1] py-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h3 className="text-[15px] font-semibold text-[#30382F]">
                   Último retorno
                 </h3>
 
-                <span className="text-xs text-[#FFFFFF]">
-                  {formatarDataCompleta(
-                    chamado.respondidoEm
-                  )}
+                <span className="text-xs text-[#98988F]">
+                  {formatarDataCompleta(chamado.respondidoEm)}
                 </span>
               </div>
 
-              <p
-                className="
-                  mt-3
-                  whitespace-pre-wrap
-                  text-sm
-                  leading-7
-                  text-[#FFFFFF]
-                "
-              >
+              <p className="mt-3 whitespace-pre-wrap text-sm leading-7 text-[#62695E]">
                 {chamado.respostaAdmin}
               </p>
 
               {chamado.respondidoPor?.nome && (
-                <p className="mt-3 text-xs text-[#FFFFFF]">
-                  Respondido por{" "}
-                  {chamado.respondidoPor.nome}
+                <p className="mt-3 text-xs text-[#85877E]">
+                  Respondido por {chamado.respondidoPor.nome}
                 </p>
               )}
             </section>
@@ -1264,27 +904,12 @@ function ChamadoModal({
           {/* ATENDIMENTO */}
 
           <section className="pt-5">
-
-            <h3
-              className="
-                text-lg
-                font-semibold
-                text-[#FFFFFF]
-              "
-            >
+            <h3 className="text-lg font-semibold text-[#30382F]">
               Atendimento
             </h3>
 
-            <p
-              className="
-                mt-1
-                text-sm
-                leading-6
-                text-[#FFFFFF]
-              "
-            >
-              Registre o retorno e atualize o
-              andamento deste chamado.
+            <p className="mt-1 text-sm leading-6 text-[#85877E]">
+              Registre o retorno e atualize o andamento deste chamado.
             </p>
 
             {/* STATUS */}
@@ -1292,13 +917,7 @@ function ChamadoModal({
             <div className="mt-5">
               <label
                 htmlFor="status-chamado"
-                className="
-                  mb-2
-                  block
-                  text-sm
-                  font-medium
-                  text-[#FFFFFF]
-                "
+                className="mb-2 block text-sm font-medium text-[#535E50]"
               >
                 Status
               </label>
@@ -1306,36 +925,22 @@ function ChamadoModal({
               <select
                 id="status-chamado"
                 value={status}
-                onChange={(event) =>
-                  setStatus(event.target.value)
-                }
-                className={CAMPO_GLASS}
+                onChange={(event) => setStatus(event.target.value)}
+                className={CAMPO_CLARO}
               >
-                <option
-                  value={STATUS.ABERTO}
-                  className="bg-[#334438] text-white"
-                >
+                <option value={STATUS.ABERTO}>
                   Aberto
                 </option>
 
-                <option
-                  value={STATUS.ANDAMENTO}
-                  className="bg-[#334438] text-white"
-                >
+                <option value={STATUS.ANDAMENTO}>
                   Em andamento
                 </option>
 
-                <option
-                  value={STATUS.RESOLVIDO}
-                  className="bg-[#334438] text-white"
-                >
+                <option value={STATUS.RESOLVIDO}>
                   Resolvido
                 </option>
 
-                <option
-                  value={STATUS.FECHADO}
-                  className="bg-[#334438] text-white"
-                >
+                <option value={STATUS.FECHADO}>
                   Fechado
                 </option>
               </select>
@@ -1344,16 +949,9 @@ function ChamadoModal({
             {/* RESPOSTA */}
 
             <div className="mt-5">
-
               <label
                 htmlFor="retorno-chamado"
-                className="
-                  mb-2
-                  block
-                  text-sm
-                  font-medium
-                  text-[#FFFFFF]
-                "
+                className="mb-2 block text-sm font-medium text-[#535E50]"
               >
                 Retorno ao usuário
               </label>
@@ -1361,78 +959,54 @@ function ChamadoModal({
               <textarea
                 id="retorno-chamado"
                 value={resposta}
-                onChange={(event) =>
-                  setResposta(event.target.value)
-                }
+                onChange={(event) => setResposta(event.target.value)}
                 rows={6}
                 placeholder="Escreva aqui o retorno para o usuário..."
                 className={`
-                  ${CAMPO_GLASS}
+                  ${CAMPO_CLARO}
                   resize-y
                   leading-6
                 `}
               />
-
             </div>
 
             {/* ERRO */}
 
             {erro && (
-              <p
+              <div
                 role="alert"
-                className="
-                  mt-4
-                  border-t
-                  border-white/15
-                  pt-4
-                  text-sm
-                  text-[#FFFFFF]
-                "
+                className="mt-4 flex items-start gap-2 rounded-xl border border-[#F0D9C3] bg-[#FBF0E5] p-3 text-sm text-[#965F32]"
               >
-                {erro}
-              </p>
+                <CircleAlert className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>{erro}</span>
+              </div>
             )}
-
           </section>
         </div>
 
-        {/* RODAPÉ DO MODAL */}
+        {/* RODAPÉ */}
 
-        <div
-          className="
-            relative
-            z-10
-            flex
-            flex-col-reverse
-            gap-3
-            border-t
-            border-white/15
-            p-5
-            sm:flex-row
-            sm:justify-end
-            sm:p-6
-          "
-        >
+        <div className="flex flex-col-reverse gap-3 border-t border-[#EEE9E1] bg-[#FBF9F5] p-5 sm:flex-row sm:justify-end sm:p-6">
           <button
             type="button"
             onClick={onFechar}
             disabled={salvando}
             className="
               inline-flex
-              min-h-[58px]
+              min-h-[48px]
               items-center
               justify-center
               rounded-xl
               border
-              border-white/20
-              bg-white/10
-              px-4
+              border-[#E4DED3]
+              bg-white
+              px-5
               py-3
-              text-[14px]
+              text-sm
               font-semibold
-              text-[#FFFFFF]
-              transition-all
-              hover:bg-white/15
+              text-[#60685D]
+              transition-colors
+              hover:bg-[#F5F2EC]
               disabled:cursor-not-allowed
               disabled:opacity-60
             "
@@ -1446,38 +1020,30 @@ function ChamadoModal({
             disabled={salvando}
             className="
               inline-flex
-              min-h-[58px]
+              min-h-[48px]
               items-center
               justify-center
-              gap-3
+              gap-2
               rounded-xl
-              bg-[#6F9272]
-              px-4
+              bg-[#71896F]
+              px-5
               py-3
-              text-[14px]
+              text-sm
               font-semibold
-              text-[#FFFFFF]
-              shadow-[0_8px_22px_rgba(111,146,114,0.22)]
-              transition-all
-              duration-300
-              hover:bg-[#5C7D60]
-              active:scale-[0.98]
+              text-white
+              shadow-[0_5px_15px_rgba(82,112,80,0.14)]
+              transition-colors
+              hover:bg-[#5E785C]
               disabled:cursor-not-allowed
               disabled:opacity-60
             "
           >
-            <Send
-              className="h-[22px] w-[22px] text-[#FFFFFF]"
-              strokeWidth={1.8}
-            />
+            <Send className="h-4 w-4" />
 
-            <span className="text-[#FFFFFF]">
-              {salvando
-                ? "Salvando..."
-                : "Salvar retorno"}
-            </span>
+            {salvando
+              ? "Salvando..."
+              : "Salvar retorno"}
           </button>
-
         </div>
       </div>
     </div>
@@ -1486,7 +1052,6 @@ function ChamadoModal({
 
 /* =========================================================
    INFORMAÇÃO SIMPLES
-   Sem card adicional
 ========================================================= */
 
 function InfoItem({
@@ -1495,29 +1060,13 @@ function InfoItem({
 }) {
   return (
     <div className="min-w-0">
-
-      <p
-        className="
-          text-xs
-          font-medium
-          text-[#FFFFFF]
-        "
-      >
+      <p className="text-xs font-medium text-[#92938A]">
         {label}
       </p>
 
-      <p
-        className="
-          mt-1
-          break-words
-          text-sm
-          font-medium
-          text-[#FFFFFF]
-        "
-      >
+      <p className="mt-1 break-words text-sm font-medium text-[#485146]">
         {value}
       </p>
-
     </div>
   );
 }
@@ -1620,14 +1169,11 @@ function formatarData(valor) {
     return "Data não informada";
   }
 
-  return new Intl.DateTimeFormat(
-    "pt-BR",
-    {
-      day: "2-digit",
-      month: "2-digit",
-      year: "numeric",
-    }
-  ).format(data);
+  return new Intl.DateTimeFormat("pt-BR", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+  }).format(data);
 }
 
 /* =========================================================
@@ -1641,14 +1187,11 @@ function formatarDataCompleta(valor) {
     return "Data não informada";
   }
 
-  return new Intl.DateTimeFormat(
-    "pt-BR",
-    {
-      day: "2-digit",
-      month: "2-digit",
-      year: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    }
-  ).format(data);
+  return new Intl.DateTimeFormat("pt-BR", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(data);
 }

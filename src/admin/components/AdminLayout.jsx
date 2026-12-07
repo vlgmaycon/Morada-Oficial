@@ -8,8 +8,6 @@ import {
 import AdminSidebar from "@/admin/components/AdminSidebar";
 import useAuth from "@/auth/AuthContext";
 
-import fundoMorada from "@/assets/fundo-morada-app.png";
-
 const PERFIS_ADMINISTRATIVOS = [
   "admin",
   "sindico",
@@ -79,10 +77,10 @@ export default function AdminLayout() {
   }
 
   return (
-    <div className="relative min-h-screen overflow-hidden">
+    <div className="relative min-h-screen overflow-hidden bg-[#F8F4EF]">
 
       {/* =====================================================
-          IMAGEM DE FUNDO — TELA INTEIRA
+          FUNDO DA APLICAÇÃO
       ===================================================== */}
 
       <div
@@ -90,38 +88,7 @@ export default function AdminLayout() {
           fixed
           inset-0
           -z-30
-          bg-cover
-          bg-center
-          bg-no-repeat
-        "
-        style={{
-          backgroundImage: `url(${fundoMorada})`,
-        }}
-      />
-
-      {/* =====================================================
-          OVERLAY ESCURO — IGUAL AO SUPER ADMIN
-      ===================================================== */}
-
-      <div
-        className="
-          fixed
-          inset-0
-          -z-20
-          bg-[linear-gradient(110deg,rgba(6,10,12,0.72)_0%,rgba(10,16,18,0.45)_38%,rgba(14,22,25,0.60)_100%)]
-        "
-      />
-
-      {/* =====================================================
-          BLUR SOBRE TODA A IMAGEM
-      ===================================================== */}
-
-      <div
-        className="
-          fixed
-          inset-0
-          -z-10
-          backdrop-blur-[6px]
+          bg-[#F8F4EF]
         "
       />
 
@@ -154,12 +121,12 @@ export default function AdminLayout() {
 
         <div
           className="
+            pointer-events-none
             absolute
             inset-0
             rounded-[32px]
             bg-white/[0.02]
             backdrop-blur-[2px]
-            pointer-events-none
           "
         />
 

@@ -1,17 +1,20 @@
+
 import React from "react";
 import { Navigate, Outlet } from "react-router-dom";
 
 import MinhaAreaSidebar from "@/minha area/components/MinhaAreaSidebar";
+import MinhaAreaHeader from "@/minha area/components/MinhaAreaHeader";
 import useAuth from "@/auth/AuthContext";
 
-import fundoMorada from "@/assets/fundo-morada-app.png";
+import fundoMorada from "@/assets/fundo-morada.png";
+
+/* =========================================================
+   LAYOUT DA MINHA ÁREA — SUPER ADMIN
+   Fundo compartilhado por todas as páginas do painel.
+========================================================= */
 
 export default function MinhaAreaLayout() {
   const { user, isSuperAdmin } = useAuth();
-
-  /* =======================================================
-     PROTEÇÃO DA MINHA ÁREA
-  ======================================================= */
 
   if (!user) {
     return <Navigate to="/login" replace />;
@@ -22,59 +25,64 @@ export default function MinhaAreaLayout() {
   }
 
   return (
-    <div className="relative min-h-screen overflow-hidden">
+    <div className="relative isolate min-h-screen">
+
       {/* =====================================================
-          IMAGEM DE FUNDO (TELA INTEIRA)
+          FUNDO GLOBAL DO MORADA OFICIAL
       ===================================================== */}
 
       <div
-        className="fixed inset-0 -z-30 bg-cover bg-center bg-no-repeat"
-        style={{
-          backgroundImage: `url(${fundoMorada})`,
-        }}
-      />
-
-      {/* =====================================================
-          OVERLAY ESCURO (igual ao Login)
-      ===================================================== */}
-
-      <div
+        aria-hidden="true"
         className="
+          pointer-events-none
           fixed
           inset-0
-          -z-20
-          bg-[linear-gradient(110deg,rgba(6,10,12,0.72)_0%,rgba(10,16,18,0.45)_38%,rgba(14,22,25,0.60)_100%)]
+          z-0
+          overflow-hidden
         "
-      />
+      >
+        <img
+          src={fundoMorada}
+          alt=""
+          className="
+            absolute
+            inset-0
+            h-full
+            w-full
+            scale-[1.04]
+            object-cover
+            blur-[2px]
+          "
+        />
+
+        {/* Camada creme translúcida */}
+
+        <div
+          className="
+            absolute
+            inset-0
+            bg-[#F8F4EF]/50
+          "
+        />
+      </div>
 
       {/* =====================================================
-          BLUR SUAVE SOBRE TODA A FOTO
-      ===================================================== */}
-
-      <div
-        className="
-          fixed
-          inset-0
-          -z-10
-          backdrop-blur-[6px]
-        "
-      />
-
-      {/* =====================================================
-          SIDEBAR (permanece igual)
+          SIDEBAR
       ===================================================== */}
 
       <MinhaAreaSidebar />
 
       {/* =====================================================
-          CONTEÚDO DA APLICAÇÃO
+          CONTEÚDO PRINCIPAL
       ===================================================== */}
 
       <main
         className="
           relative
+          z-10
           min-h-screen
           w-full
+          bg-transparent
           px-4
           py-5
           sm:px-5
@@ -85,20 +93,17 @@ export default function MinhaAreaLayout() {
           xl:pr-10
         "
       >
-        {/* Blur suave somente atrás do conteúdo */}
         <div
           className="
-            absolute
-            inset-0
-            rounded-[32px]
-            bg-white/[0.02]
-            backdrop-blur-[2px]
-            pointer-events-none
+            relative
+            z-10
+            mx-auto
+            w-full
+            max-w-[1600px]
+            space-y-6
           "
-        />
-
-        {/* Conteúdo */}
-        <div className="relative z-10 w-full max-w-[1600px]">
+        >
+          <MinhaAreaHeader />
           <Outlet />
         </div>
       </main>

@@ -14,6 +14,7 @@ import AdminReservas from "@/admin/pages/AdminReservas";
 import AdminConta from "@/admin/pages/AdminConta";
 import AdminSeguranca from "@/admin/pages/AdminSegurança";
 import AdminComunicados from "@/admin/pages/AdminComunicados";
+import AdminFinanceiro from "@/admin/pages/AdminFinanceiro";
 
 import useAuth from "@/auth/AuthContext";
 
@@ -35,6 +36,48 @@ const PERFIS_COMUNICADOS = [
 const PERFIL_FINANCEIRO = [
   "financeiro",
 ];
+
+/* =========================================================
+   DESTINO CONFORME O PERFIL
+========================================================= */
+
+function DestinoAdmin() {
+  const { user } = useAuth();
+
+  if (!user) {
+    return (
+      <Navigate
+        to="/login"
+        replace
+      />
+    );
+  }
+
+  if (user.role === "financeiro") {
+    return (
+      <Navigate
+        to="/admin/financeiro"
+        replace
+      />
+    );
+  }
+
+  if (PERFIS_OPERACIONAIS.includes(user.role)) {
+    return (
+      <Navigate
+        to="/admin"
+        replace
+      />
+    );
+  }
+
+  return (
+    <Navigate
+      to="/login"
+      replace
+    />
+  );
+}
 
 /* =========================================================
    PÁGINAS PROVISÓRIAS
@@ -60,16 +103,23 @@ function AdminEmConstrucao({
    PROTEÇÃO DAS ROTAS POR PERFIL
 ========================================================= */
 
-function RotaProtegida({ perfis, children }) {
+function RotaProtegida({
+  perfis,
+  children,
+}) {
   const { user } = useAuth();
 
-  if (!user || !perfis.includes(user.role)) {
+  if (!user) {
     return (
       <Navigate
-        to="/admin"
+        to="/login"
         replace
       />
     );
+  }
+
+  if (!perfis.includes(user.role)) {
+    return <DestinoAdmin />;
   }
 
   return children;
@@ -84,16 +134,23 @@ export default function AdminRoutes() {
     <Routes>
       <Route element={<AdminLayout />}>
 
-        {/* INÍCIO */}
+        {/* =================================================
+            INÍCIO
+            SOMENTE PORTARIA, SÍNDICO E ADMIN
+        ================================================= */}
 
         <Route
           index
           element={
-            <AdminEmConstrucao titulo="Início" />
+            <RotaProtegida perfis={PERFIS_OPERACIONAIS}>
+              <AdminEmConstrucao titulo="Início" />
+            </RotaProtegida>
           }
         />
 
-        {/* MORADORES */}
+        {/* =================================================
+            MORADORES
+        ================================================= */}
 
         <Route
           path="cadastros"
@@ -104,7 +161,9 @@ export default function AdminRoutes() {
           }
         />
 
-        {/* ENTREGAS */}
+        {/* =================================================
+            ENTREGAS
+        ================================================= */}
 
         <Route
           path="entregas"
@@ -115,7 +174,9 @@ export default function AdminRoutes() {
           }
         />
 
-        {/* RESERVAS */}
+        {/* =================================================
+            RESERVAS
+        ================================================= */}
 
         <Route
           path="reservas"
@@ -126,7 +187,9 @@ export default function AdminRoutes() {
           }
         />
 
-        {/* COMUNICADOS */}
+        {/* =================================================
+            COMUNICADOS
+        ================================================= */}
 
         <Route
           path="comunicacao"
@@ -137,7 +200,9 @@ export default function AdminRoutes() {
           }
         />
 
-        {/* REGRAS */}
+        {/* =================================================
+            REGRAS
+        ================================================= */}
 
         <Route
           path="regras"
@@ -148,7 +213,9 @@ export default function AdminRoutes() {
           }
         />
 
-        {/* SEGURANÇA */}
+        {/* =================================================
+            SEGURANÇA
+        ================================================= */}
 
         <Route
           path="seguranca"
@@ -159,7 +226,9 @@ export default function AdminRoutes() {
           }
         />
 
-        {/* CONTA */}
+        {/* =================================================
+            CONTA
+        ================================================= */}
 
         <Route
           path="conta"
@@ -170,27 +239,27 @@ export default function AdminRoutes() {
           }
         />
 
-        {/* FINANCEIRO */}
+        {/* =================================================
+            FINANCEIRO
+            EXCLUSIVO DO PERFIL FINANCEIRO
+        ================================================= */}
 
         <Route
           path="financeiro"
           element={
             <RotaProtegida perfis={PERFIL_FINANCEIRO}>
-              <AdminEmConstrucao titulo="Financeiro" />
+              <AdminFinanceiro />
             </RotaProtegida>
           }
         />
 
-        {/* ROTAS NÃO ENCONTRADAS */}
+        {/* =================================================
+            ROTAS NÃO ENCONTRADAS
+        ================================================= */}
 
         <Route
           path="*"
-          element={
-            <Navigate
-              to="/admin"
-              replace
-            />
-          }
+          element={<DestinoAdmin />}
         />
 
       </Route>

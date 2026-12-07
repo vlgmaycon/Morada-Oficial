@@ -5,7 +5,6 @@ import { Routes, Route, Navigate } from "react-router-dom";
 import ProtectedSuperAdmin from "@/minha area/routes/ProtectedSuperAdmin";
 import MinhaAreaLayout from "@/minha area/components/MinhaAreaLayout";
 
-import Index from "@/minha area/pages/index";
 import Dashboard from "@/minha area/pages/Dashboard";
 import Condominios from "@/minha area/pages/Condominios";
 import Chamados from "@/minha area/pages/Chamados";
@@ -20,7 +19,7 @@ export default function MinhaAreaRoutes() {
       <Routes>
         <Route element={<MinhaAreaLayout />}>
           {/* Página inicial da Minha Área */}
-          <Route index element={<Index />} />
+          <Route index element={<Dashboard />} />
 
           {/* Dashboard */}
           <Route

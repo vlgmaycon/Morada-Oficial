@@ -3,8 +3,8 @@ import React from "react";
 import { NavLink, useNavigate } from "react-router-dom";
 
 import {
-  LayoutDashboard,
-  ClipboardList,
+  Home,
+  UsersRound,
   Wallet,
   Package,
   CalendarDays,
@@ -18,17 +18,27 @@ import {
 import useAuth from "@/auth/AuthContext";
 import logoAdmin from "@/assets/logo-morada-admin.png";
 
+/* =========================================================
+   MENU PORTARIA E SÍNDICO
+========================================================= */
+
 const itensPortariaSindico = [
   {
     path: "/admin",
     label: "Início",
-    icon: LayoutDashboard,
+    icon: Home,
+    end: true,
+  },
+  {
+    path: "/admin/financeiro",
+    label: "Financeiro",
+    icon: Wallet,
     end: true,
   },
   {
     path: "/admin/cadastros",
     label: "Moradores",
-    icon: ClipboardList,
+    icon: UsersRound,
   },
   {
     path: "/admin/entregas",
@@ -62,19 +72,22 @@ const itensPortariaSindico = [
   },
 ];
 
+/* =========================================================
+   MENU FINANCEIRO
+========================================================= */
+
 const itensFinanceiro = [
-  {
-    path: "/admin",
-    label: "Início",
-    icon: LayoutDashboard,
-    end: true,
-  },
   {
     path: "/admin/financeiro",
     label: "Financeiro",
     icon: Wallet,
+    end: true,
   },
 ];
+
+/* =========================================================
+   SIDEBAR ADMIN
+========================================================= */
 
 export default function AdminSidebar() {
   const { user, logout } = useAuth();
@@ -87,6 +100,10 @@ export default function AdminSidebar() {
       ? itensFinanceiro
       : itensPortariaSindico;
 
+  /* =======================================================
+     SAIR DA PLATAFORMA
+  ======================================================= */
+
   function handleLogout() {
     logout();
 
@@ -94,6 +111,10 @@ export default function AdminSidebar() {
       replace: true,
     });
   }
+
+  /* =======================================================
+     RENDERIZAÇÃO
+  ======================================================= */
 
   return (
     <aside
@@ -109,29 +130,12 @@ export default function AdminSidebar() {
         overflow-hidden
         rounded-[28px]
         border
-        border-white/15
-        bg-white/20
-        backdrop-blur-2xl
-        shadow-[0_18px_50px_rgba(20,30,25,0.12)]
+        border-[#E8E1D7]
+        bg-[#FBF8F2]
+        shadow-[0_10px_35px_rgba(66,65,48,0.08)]
         lg:flex
       "
     >
-      {/* =====================================================
-          EFEITO DE VIDRO
-      ===================================================== */}
-
-      <div
-        className="
-          pointer-events-none
-          absolute
-          inset-0
-          bg-gradient-to-b
-          from-white/[0.10]
-          via-white/[0.04]
-          to-white/[0.02]
-        "
-      />
-
       {/* =====================================================
           LOGO
       ===================================================== */}
@@ -139,31 +143,31 @@ export default function AdminSidebar() {
       <div
         className="
           relative
-          shrink-0
           flex
+          shrink-0
           justify-center
-          px-4
+          px-2
           pt-5
           pb-7
         "
       >
         <img
           src={logoAdmin}
-          alt="Morada Oficial"
+          alt="Morada Oficial - Admin"
           className="
             w-full
-            max-w-[235px]
+            max-w-[250px]
             object-contain
-            drop-shadow-[0_8px_22px_rgba(0,0,0,0.20)]
           "
         />
       </div>
 
       {/* =====================================================
-          MENU
+          MENU PRINCIPAL
       ===================================================== */}
 
       <nav
+        aria-label="Menu principal do Admin"
         className="
           relative
           flex-1
@@ -185,22 +189,23 @@ export default function AdminSidebar() {
                 isActive
                   ? `
                     flex
+                    min-h-[50px]
                     items-center
                     gap-4
                     rounded-xl
-                    bg-[#6F9272]
+                    bg-[#71896F]
                     px-4
                     py-3
                     text-[14px]
                     font-semibold
-                    text-[#FFFFFF]
-                    shadow-[0_8px_22px_rgba(111,146,114,0.22)]
-                    transition-all
-                    duration-300
-                    hover:bg-[#5C7D60]
+                    text-white
+                    shadow-[0_5px_14px_rgba(89,119,88,0.13)]
+                    transition-colors
+                    duration-200
                   `
                   : `
                     flex
+                    min-h-[50px]
                     items-center
                     gap-4
                     rounded-xl
@@ -208,42 +213,52 @@ export default function AdminSidebar() {
                     py-3
                     text-[14px]
                     font-medium
-                    text-[#FFFFFF]
-                    transition-all
-                    duration-300
-                    hover:bg-white/[0.09]
-                    hover:text-[#FFFFFF]
+                    text-[#505B50]
+                    transition-colors
+                    duration-200
+                    hover:bg-[#EEF0E8]
+                    hover:text-[#526D53]
                   `
               }
             >
-              <Icon
-                className="
-                  h-[22px]
-                  w-[22px]
-                  shrink-0
-                  text-[#FFFFFF]
-                "
-                strokeWidth={1.8}
-              />
+              {({ isActive }) => (
+                <>
+                  <Icon
+                    className={`
+                      h-[22px]
+                      w-[22px]
+                      shrink-0
+                      ${
+                        isActive
+                          ? "text-white"
+                          : "text-[#71846F]"
+                      }
+                    `}
+                    strokeWidth={1.8}
+                  />
 
-              <span className="text-[#FFFFFF]">
-                {item.label}
-              </span>
+                  <span>
+                    {item.label}
+                  </span>
+                </>
+              )}
             </NavLink>
           );
         })}
       </nav>
 
       {/* =====================================================
-          BOTÃO SAIR
+          SAIR
       ===================================================== */}
 
       <div
         className="
           relative
           shrink-0
+          border-t
+          border-[#E8E1D7]
           px-4
-          py-5
+          py-4
         "
       >
         <button
@@ -251,34 +266,34 @@ export default function AdminSidebar() {
           onClick={handleLogout}
           className="
             flex
+            min-h-[48px]
             w-full
             items-center
-            justify-center
-            gap-2
+            gap-4
             rounded-xl
-            bg-[#6F9272]
             px-4
             py-3
+            text-left
             text-[14px]
-            font-semibold
-            text-[#FFFFFF]
-            shadow-[0_8px_22px_rgba(111,146,114,0.20)]
-            transition-all
-            duration-300
-            hover:bg-[#5C7D60]
-            active:scale-[0.98]
+            font-medium
+            text-[#505B50]
+            transition-colors
+            duration-200
+            hover:bg-[#F0EBE3]
+            hover:text-[#A56A3B]
           "
         >
           <LogOut
             className="
               h-[20px]
               w-[20px]
-              text-[#FFFFFF]
+              shrink-0
+              text-[#788477]
             "
             strokeWidth={1.8}
           />
 
-          <span className="text-[#FFFFFF]">
+          <span>
             Sair
           </span>
         </button>

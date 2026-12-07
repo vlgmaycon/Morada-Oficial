@@ -12,6 +12,12 @@ import {
   writeBatch,
 } from "firebase/firestore";
 
+import {
+  getAuth,
+  EmailAuthProvider,
+  reauthenticateWithCredential,
+} from "firebase/auth";
+
 const CONDOMINIOS_COLLECTION = "condominios";
 const CATALOGO_PUBLICO_COLLECTION = "condominios_publicos";
 
@@ -35,6 +41,59 @@ function gerarIdentificadorAdministrativo(nome = "") {
     .replace(/[^a-z0-9]/g, "");
 
   return `admin+${nomeNormalizado || "condominio"}`;
+}
+
+/* ======================================================
+   REAUTENTICAÇÃO DO SUPER ADMIN
+====================================================== */
+
+async function confirmarSenhaSuperAdmin(senha) {
+  const senhaInformada = String(senha || "");
+
+  if (!senhaInformada) {
+    throw new Error(
+      "Informe sua senha para confirmar esta operação."
+    );
+  }
+
+  const auth = getAuth();
+  const usuarioAtual = auth.currentUser;
+
+  if (!usuarioAtual || !usuarioAtual.email) {
+    throw new Error(
+      "Não foi possível identificar o usuário autenticado."
+    );
+  }
+
+  const credencial = EmailAuthProvider.credential(
+    usuarioAtual.email,
+    senhaInformada
+  );
+
+  try {
+    await reauthenticateWithCredential(
+      usuarioAtual,
+      credencial
+    );
+  } catch (erro) {
+    if (
+      erro.code === "auth/wrong-password" ||
+      erro.code === "auth/invalid-credential" ||
+      erro.code === "auth/invalid-login-credentials"
+    ) {
+      throw new Error("A senha informada está incorreta.");
+    }
+
+    if (erro.code === "auth/too-many-requests") {
+      throw new Error(
+        "Muitas tentativas. Aguarde um pouco e tente novamente."
+      );
+    }
+
+    throw new Error(
+      "Não foi possível confirmar sua senha. Tente novamente."
+    );
+  }
 }
 
 /*
@@ -139,11 +198,6 @@ export async function criarCondominio(dados) {
       "Informe o e-mail do responsável administrativo."
     );
   }
-
-  /*
-   * Os metadados administrativos são definidos pelo serviço,
-   * não pelos valores recebidos diretamente do formulário.
-   */
 
   const {
     acessoAdministrativo: _acessoInformado,
@@ -342,10 +396,11 @@ export async function editarCondominio(id, dados) {
 
 /* ======================================================
    ALTERAR STATUS DO CONDOMÍNIO
+   Exige confirmação da senha do Super Admin.
    Preserva todos os documentos e vínculos.
 ====================================================== */
 
-async function alterarStatusCondominio(id, ativo) {
+async function alterarStatusCondominio(id, ativo, senha) {
   if (!id) {
     throw new Error(
       "Não foi possível identificar o condomínio."
@@ -357,6 +412,9 @@ async function alterarStatusCondominio(id, ativo) {
       "O status informado para o condomínio é inválido."
     );
   }
+
+  // Confirma a senha antes de qualquer alteração.
+  await confirmarSenhaSuperAdmin(senha);
 
   const referenciaPrivada = doc(
     db,
@@ -417,28 +475,27 @@ async function alterarStatusCondominio(id, ativo) {
 
 /* ======================================================
    ARQUIVAR CONDOMÍNIO
-   Preserva usuários, unidades, vínculos e histórico.
+   Exige senha e preserva todos os vínculos.
 ====================================================== */
 
-export async function arquivarCondominio(id) {
-  return alterarStatusCondominio(id, false);
+export async function arquivarCondominio(id, senha) {
+  return alterarStatusCondominio(id, false, senha);
 }
 
 /* ======================================================
    REATIVAR CONDOMÍNIO
-   Recupera o acesso utilizando os vínculos existentes.
+   Exige senha e recupera os vínculos existentes.
 ====================================================== */
 
-export async function reativarCondominio(id) {
-  return alterarStatusCondominio(id, true);
+export async function reativarCondominio(id, senha) {
+  return alterarStatusCondominio(id, true, senha);
 }
 
 /* ======================================================
    COMPATIBILIDADE COM O NOME ANTIGO
-   A função antiga não exclui mais documentos.
-   Agora apenas arquiva o condomínio.
+   Não exclui documentos: apenas arquiva.
 ====================================================== */
 
-export async function excluirCondominio(id) {
-  return arquivarCondominio(id);
+export async function excluirCondominio(id, senha) {
+  return arquivarCondominio(id, senha);
 }

@@ -1,20 +1,35 @@
+
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
+
 import {
   signInWithEmailAndPassword,
   signOut,
 } from "firebase/auth";
+
 import {
   doc,
   getDoc,
 } from "firebase/firestore";
+
 import {
   Eye,
   EyeOff,
+  Loader2,
+  LockKeyhole,
+  Mail,
+  ShieldCheck,
+  ArrowRight,
 } from "lucide-react";
 
 import { auth, db } from "@/auth/firebase";
+
 import logoLogin from "@/assets/logo-morada-admin.png";
+import fundoLogin from "@/assets/fundo-morada-login-novo.png";
+
+/* =========================================================
+   LOGIN EXCLUSIVO DO SUPER ADMIN
+========================================================= */
 
 export default function MinhaAreaLogin() {
   const navigate = useNavigate();
@@ -26,27 +41,39 @@ export default function MinhaAreaLogin() {
   const [erro, setErro] = useState("");
   const [carregando, setCarregando] = useState(false);
 
+  /* =======================================================
+     AUTENTICAÇÃO E VALIDAÇÃO DE PERMISSÃO
+  ======================================================= */
+
   async function handleSubmit(evento) {
     evento.preventDefault();
 
-    if (carregando) {
+    if (carregando) return;
+
+    setErro("");
+
+    const emailNormalizado = email.trim().toLowerCase();
+
+    if (!emailNormalizado || !senha) {
+      setErro("Informe seu e-mail e sua senha.");
       return;
     }
 
-    setErro("");
     setCarregando(true);
 
     try {
-      // 1. Autentica no Firebase
+      /* AUTENTICAR NO FIREBASE */
+
       const resultado = await signInWithEmailAndPassword(
         auth,
-        email.trim(),
+        emailNormalizado,
         senha
       );
 
       const usuario = resultado.user;
 
-      // 2. Busca o documento desse usuário
+      /* BUSCAR PERFIL NO FIRESTORE */
+
       const referencia = doc(
         db,
         "usuarios",
@@ -55,8 +82,8 @@ export default function MinhaAreaLogin() {
 
       const documento = await getDoc(referencia);
 
-      // 3. Se não existe cadastro de permissão,
-      // encerra a sessão
+      /* VALIDAR EXISTÊNCIA DO PERFIL */
+
       if (!documento.exists()) {
         await signOut(auth);
 
@@ -69,7 +96,8 @@ export default function MinhaAreaLogin() {
 
       const dados = documento.data();
 
-      // 4. Verifica se é realmente super_admin
+      /* VALIDAR PERMISSÃO E STATUS */
+
       const autorizado =
         dados.role === "super_admin" &&
         dados.ativo === true;
@@ -84,29 +112,35 @@ export default function MinhaAreaLogin() {
         return;
       }
 
-      // 5. Tudo certo: entra na Minha Área
+      /* ACESSO AUTORIZADO */
+
       navigate("/minha-area", {
         replace: true,
       });
+
     } catch (erroFirebase) {
       console.error(
         "Erro no login da Minha Área:",
-        erroFirebase
+        erroFirebase?.code || erroFirebase?.message
       );
 
       if (
-        erroFirebase.code ===
-        "auth/invalid-credential"
+        erroFirebase.code === "auth/invalid-credential" ||
+        erroFirebase.code === "auth/wrong-password" ||
+        erroFirebase.code === "auth/user-not-found"
       ) {
-        setErro(
-          "E-mail ou senha inválidos."
-        );
+        setErro("E-mail ou senha inválidos.");
       } else if (
-        erroFirebase.code ===
-        "auth/too-many-requests"
+        erroFirebase.code === "auth/too-many-requests"
       ) {
         setErro(
           "Muitas tentativas de acesso. Aguarde alguns minutos e tente novamente."
+        );
+      } else if (
+        erroFirebase.code === "auth/network-request-failed"
+      ) {
+        setErro(
+          "Não foi possível conectar ao servidor. Verifique sua internet."
         );
       } else {
         setErro(
@@ -118,131 +152,206 @@ export default function MinhaAreaLogin() {
     }
   }
 
+  /* =======================================================
+     INTERFACE
+  ======================================================= */
+
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#F7F6F1] px-6 py-8">
-      <div className="w-full max-w-md rounded-3xl border border-[#E8E5DD] bg-white p-10 shadow-xl">
+    <main className="relative isolate min-h-[100svh] overflow-x-clip bg-[#F8F0E8] text-[#304438]">
 
-        {/* LOGO */}
-        <div className="mb-8 flex justify-center">
-          <img
-            src={logoLogin}
-            alt="Morada"
-            className="w-56"
-          />
-        </div>
+      {/* FUNDO */}
 
-        {/* TÍTULO */}
-        <div className="mb-8 text-center">
-          <h1 className="text-2xl font-bold text-[#595959]">
-            Minha Área
-          </h1>
+      <img
+        src={fundoLogin}
+        alt="Condomínio residencial"
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 z-0 h-[100svh] w-full object-cover object-center"
+        fetchPriority="high"
+      />
 
-          <p className="mt-2 text-sm text-[#8A8A8A]">
-            Acesso restrito à administração da plataforma.
-          </p>
-        </div>
+      {/* CONTEÚDO */}
 
-        {/* ERRO */}
-        {erro && (
-          <div className="mb-5 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
-            {erro}
-          </div>
-        )}
+      <div className="relative z-10 mx-auto flex min-h-[100svh] w-full max-w-[1600px] items-center justify-center px-4 py-8 sm:px-8 sm:py-10 lg:justify-end lg:px-14 xl:px-20">
 
-        <form
-          onSubmit={handleSubmit}
-          className="space-y-5"
-        >
-          {/* E-MAIL */}
-          <div>
-            <label className="mb-2 block text-sm font-medium text-[#595959]">
-              E-mail
-            </label>
+        <div className="w-full max-w-[520px] lg:mr-[2vw]">
 
-            <input
-              type="email"
-              value={email}
-              onChange={(evento) =>
-                setEmail(evento.target.value)
-              }
-              placeholder="Digite seu e-mail"
-              autoComplete="username"
-              required
-              disabled={carregando}
-              className="w-full rounded-xl border border-gray-300 bg-white p-3 text-[#595959] outline-none transition placeholder:text-gray-400 focus:border-[#6F8D7A] focus:ring-2 focus:ring-[#6F8D7A]/10 disabled:cursor-not-allowed disabled:bg-gray-50"
-            />
-          </div>
+          {/* CARD */}
 
-          {/* SENHA */}
-          <div>
-            <label className="mb-2 block text-sm font-medium text-[#595959]">
-              Senha
-            </label>
+          <section className="rounded-[28px] border border-[#EADFD3] bg-[#F8F0E8]/95 p-6 shadow-[0_20px_60px_rgba(77,62,43,0.16)] backdrop-blur-2xl sm:rounded-[32px] sm:p-9 lg:p-10">
 
-            <div className="relative">
-              <input
-                type={
-                  mostrarSenha
-                    ? "text"
-                    : "password"
-                }
-                value={senha}
-                onChange={(evento) =>
-                  setSenha(evento.target.value)
-                }
-                placeholder="Digite sua senha"
-                autoComplete="current-password"
-                required
-                disabled={carregando}
-                className="w-full rounded-xl border border-gray-300 bg-white p-3 pr-12 text-[#595959] outline-none transition placeholder:text-gray-400 focus:border-[#6F8D7A] focus:ring-2 focus:ring-[#6F8D7A]/10 disabled:cursor-not-allowed disabled:bg-gray-50"
+            {/* LOGO */}
+
+            <div className="mb-8 flex justify-center">
+              <img
+                src={logoLogin}
+                alt="Morada Oficial"
+                className="h-auto w-full max-w-[300px] object-contain"
               />
-
-              <button
-                type="button"
-                onClick={() =>
-                  setMostrarSenha(!mostrarSenha)
-                }
-                disabled={carregando}
-                className="absolute right-3 top-1/2 -translate-y-1/2 rounded-lg p-2 text-[#8A8A8A] transition hover:bg-[#F7F6F1] hover:text-[#6F8D7A]"
-                aria-label={
-                  mostrarSenha
-                    ? "Ocultar senha"
-                    : "Mostrar senha"
-                }
-              >
-                {mostrarSenha ? (
-                  <EyeOff size={19} />
-                ) : (
-                  <Eye size={19} />
-                )}
-              </button>
             </div>
-          </div>
 
-          {/* BOTÃO */}
-          <button
-            type="submit"
-            disabled={carregando}
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#6F8D7A] py-3 font-semibold text-white shadow-sm transition hover:bg-[#5F7D6A] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            {carregando && (
-              <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
+            {/* TÍTULO */}
+
+            <div className="mb-8 text-center">
+
+              <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-[#EDF2E9] text-[#71896F]">
+                <ShieldCheck
+                  className="h-6 w-6"
+                  strokeWidth={1.8}
+                />
+              </div>
+
+              <h1 className="text-[27px] font-semibold leading-tight tracking-tight text-[#304438] sm:text-[30px]">
+                Minha Área
+              </h1>
+
+              <p className="mt-2 text-sm leading-6 text-[#718075]">
+                Acesso restrito à administração da plataforma.
+              </p>
+
+            </div>
+
+            {/* ERRO */}
+
+            {erro && (
+              <div
+                role="alert"
+                className="mb-5 rounded-2xl border border-[#B96B5D]/20 bg-[#B96B5D]/10 px-4 py-3 text-sm leading-5 text-[#934D43]"
+              >
+                {erro}
+              </div>
             )}
 
-            {carregando
-              ? "Verificando..."
-              : "Entrar"}
-          </button>
-        </form>
+            {/* FORMULÁRIO */}
 
-        {/* AVISO */}
-        <div className="mt-6 rounded-2xl bg-[#F3F6F4] p-4 text-center">
-          <p className="text-xs leading-5 text-[#8A8A8A]">
-            Esta área é exclusiva para o administrador da plataforma Morada.
+            <form
+              onSubmit={handleSubmit}
+              className="space-y-5"
+            >
+
+              {/* E-MAIL */}
+
+              <div>
+                <div className="relative">
+
+                  <Mail className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-[#829286]" />
+
+                  <input
+                    type="email"
+                    value={email}
+                    onChange={(evento) => {
+                      setEmail(evento.target.value);
+                      setErro("");
+                    }}
+                    placeholder="E-mail"
+                    aria-label="E-mail"
+                    autoComplete="username"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    required
+                    disabled={carregando}
+                    className="w-full rounded-2xl border border-[#D5DED5] bg-white/75 py-3.5 pl-12 pr-4 text-sm text-[#304438] outline-none transition-all placeholder:text-[#9AA69C] focus:border-[#829B83] focus:bg-white focus:ring-4 focus:ring-[#829B83]/10 disabled:cursor-not-allowed disabled:opacity-60"
+                  />
+
+                </div>
+              </div>
+
+              {/* SENHA */}
+
+              <div>
+                <div className="relative">
+
+                  <LockKeyhole className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-[#829286]" />
+
+                  <input
+                    type={mostrarSenha ? "text" : "password"}
+                    value={senha}
+                    onChange={(evento) => {
+                      setSenha(evento.target.value);
+                      setErro("");
+                    }}
+                    placeholder="Senha"
+                    aria-label="Senha"
+                    autoComplete="current-password"
+                    required
+                    disabled={carregando}
+                    className="w-full rounded-2xl border border-[#D5DED5] bg-white/75 py-3.5 pl-12 pr-12 text-sm text-[#304438] outline-none transition-all placeholder:text-[#9AA69C] focus:border-[#829B83] focus:bg-white focus:ring-4 focus:ring-[#829B83]/10 disabled:cursor-not-allowed disabled:opacity-60"
+                  />
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setMostrarSenha((valor) => !valor)
+                    }
+                    disabled={carregando}
+                    className="absolute right-3 top-1/2 flex -translate-y-1/2 items-center justify-center rounded-xl p-2 text-[#829286] transition-all hover:bg-[#829B83]/10 hover:text-[#405F49] disabled:opacity-50"
+                    aria-label={
+                      mostrarSenha
+                        ? "Ocultar senha"
+                        : "Mostrar senha"
+                    }
+                  >
+                    {mostrarSenha ? (
+                      <EyeOff className="h-5 w-5" />
+                    ) : (
+                      <Eye className="h-5 w-5" />
+                    )}
+                  </button>
+
+                </div>
+              </div>
+
+              {/* BOTÃO */}
+
+              <button
+                type="submit"
+                disabled={carregando}
+                className="mt-2 flex min-h-[54px] w-full items-center justify-center gap-3 rounded-2xl bg-[#587A61] px-5 py-4 text-sm font-semibold text-white shadow-[0_9px_25px_rgba(74,111,82,0.20)] transition-all hover:bg-[#496B52] hover:shadow-[0_12px_30px_rgba(74,111,82,0.27)] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {carregando ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Verificando...
+                  </>
+                ) : (
+                  <>
+                    Entrar
+                    <ArrowRight className="h-[18px] w-[18px]" />
+                  </>
+                )}
+              </button>
+
+            </form>
+
+            {/* AVISO DE SEGURANÇA */}
+
+            <div className="mt-7 rounded-2xl border border-[#E8E3D9] bg-[#F1EAE0] p-4">
+
+              <div className="flex items-start gap-3">
+
+                <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-[#71896F]" />
+
+                <p className="text-xs leading-5 text-[#777B70]">
+                  Esta área é exclusiva para o Super Admin da
+                  plataforma Morada Oficial. O acesso é validado
+                  individualmente pelo sistema.
+                </p>
+
+              </div>
+
+            </div>
+
+          </section>
+
+          {/* RODAPÉ */}
+
+          <p className="mt-5 text-center text-xs text-[#718075]">
+            Acesso seguro à plataforma Morada Oficial.
           </p>
+
         </div>
 
       </div>
-    </div>
+
+    </main>
   );
 }

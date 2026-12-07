@@ -1,3 +1,4 @@
+
 import React, {
   useEffect,
   useState,
@@ -119,11 +120,8 @@ export default function MinhaArea() {
             )
           );
 
-        const total =
-          totalSnap.data().count;
-
-        const ativos =
-          ativosSnap.data().count;
+        const total = totalSnap.data().count;
+        const ativos = ativosSnap.data().count;
 
         setDados((atual) => ({
           ...atual,
@@ -162,11 +160,8 @@ export default function MinhaArea() {
             )
           );
 
-        const total =
-          totalSnap.data().count;
-
-        const ativos =
-          ativosSnap.data().count;
+        const total = totalSnap.data().count;
+        const ativos = ativosSnap.data().count;
 
         setDados((atual) => ({
           ...atual,
@@ -205,11 +200,8 @@ export default function MinhaArea() {
             )
           );
 
-        const total =
-          totalSnap.data().count;
-
-        const ativos =
-          ativosSnap.data().count;
+        const total = totalSnap.data().count;
+        const ativos = ativosSnap.data().count;
 
         setDados((atual) => ({
           ...atual,
@@ -283,7 +275,7 @@ export default function MinhaArea() {
     "Usuário";
 
   const primeiroNome =
-    nomeUsuario.trim().split(" ")[0];
+    nomeUsuario.trim().split(/\s+/)[0];
 
   /* ======================================================
      DADOS DA SEÇÃO ATUAL
@@ -296,60 +288,37 @@ export default function MinhaArea() {
   ====================================================== */
 
   return (
-    <div className="morada-enter space-y-6">
+    <div className="space-y-7 text-[#343A33]">
 
       {/* ==================================================
           CABEÇALHO
       ================================================== */}
 
       <header className="px-1 pt-1">
-        <h1
-          className="
-            text-3xl
-            font-semibold
-            tracking-[-0.02em]
-            text-[#FFFFFF]
-          "
-        >
+
+        <p className="text-xs font-semibold uppercase tracking-[0.13em] text-[#84917F]">
+          Minha Área
+        </p>
+
+        <h1 className="mt-1 text-2xl font-semibold tracking-tight text-[#30382F] sm:text-3xl">
           Olá, {primeiroNome}!
         </h1>
 
-        <p
-          className="
-            mt-2
-            text-sm
-            leading-6
-            text-[#FFFFFF]
-          "
-        >
+        <p className="mt-2 text-sm leading-6 text-[#85877E]">
           Bem-vindo de volta. Aqui está o resumo da
           plataforma Morada Oficial.
         </p>
+
       </header>
 
       {/* ==================================================
           BARRA DE SELEÇÃO
-          Mesmo padrão visual de Chamados
       ================================================== */}
 
-      <section
-        className="
-          overflow-hidden
-          rounded-2xl
-          border-2
-          border-[#6F9272]
-          bg-transparent
-          p-1
-        "
-      >
-        <div
-          className="
-            grid
-            grid-cols-2
-            gap-1
-            sm:grid-cols-4
-          "
-        >
+      <section className="rounded-2xl border border-[#E8E1D7] bg-white p-1.5 shadow-[0_5px_20px_rgba(55,55,45,0.04)]">
+
+        <div className="grid grid-cols-2 gap-1 sm:grid-cols-4">
+
           {secoes.map((secao) => {
             const Icone = secao.icone;
 
@@ -369,60 +338,49 @@ export default function MinhaArea() {
                 aria-pressed={ativo}
                 className={`
                   flex
-                  min-h-[46px]
+                  min-h-[50px]
                   min-w-0
                   items-center
                   justify-center
                   gap-2
                   rounded-xl
                   px-2
-                  py-2
+                  py-2.5
                   text-center
-                  text-[13px]
+                  text-[12px]
                   font-semibold
-                  text-[#FFFFFF]
-                  transition-all
-                  duration-300
+                  transition-colors
+                  duration-200
                   sm:px-3
                   sm:text-[14px]
                   ${
                     ativo
-                      ? `
-                        bg-[#6F9272]
-                        shadow-[0_8px_22px_rgba(111,146,114,0.20)]
-                      `
-                      : `
-                        bg-transparent
-                        hover:bg-[#6F9272]/15
-                      `
+                      ? "bg-[#71896F] text-white shadow-[0_5px_14px_rgba(89,119,88,0.13)]"
+                      : "bg-transparent text-[#535E50] hover:bg-[#EEF1E9]"
                   }
                 `}
               >
                 <Icone
-                  className="
+                  className={`
                     h-[18px]
                     w-[18px]
                     shrink-0
-                    text-[#FFFFFF]
-                  "
+                    ${ativo ? "text-white" : "text-[#71896F]"}
+                  `}
                   strokeWidth={1.8}
                 />
 
-                <span className="text-[#FFFFFF]">
+                <span>
                   {secao.titulo}
                 </span>
 
-                <span
-                  className="
-                    shrink-0
-                    text-[#FFFFFF]
-                  "
-                >
+                <span className="shrink-0 tabular-nums">
                   {carregando ? "—" : quantidade}
                 </span>
               </button>
             );
           })}
+
         </div>
       </section>
 
@@ -430,89 +388,48 @@ export default function MinhaArea() {
           RESUMO SELECIONADO
       ================================================== */}
 
-      <section
-        className="
-          rounded-3xl
-          border
-          border-white/15
-          bg-white/20
-          p-6
-          shadow-[0_10px_35px_rgba(20,30,25,0.12)]
-          backdrop-blur-2xl
-        "
-      >
+      <section className="rounded-[25px] border border-[#EAE4DB] bg-white p-5 shadow-[0_8px_28px_rgba(55,55,45,0.045)] sm:p-6">
+
         {/* CABEÇALHO DO RESUMO */}
 
         <div className="flex items-start gap-4">
-          <IconeSecao
-            className="
-              mt-0.5
-              h-7
-              w-7
-              shrink-0
-              text-[#FFFFFF]
-            "
-            strokeWidth={1.8}
-          />
+
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#EDF2E9] text-[#71896F]">
+            <IconeSecao
+              className="h-6 w-6"
+              strokeWidth={1.8}
+            />
+          </div>
 
           <div>
-            <h2
-              className="
-                text-lg
-                font-semibold
-                text-[#FFFFFF]
-              "
-            >
+            <h2 className="text-lg font-semibold text-[#30382F]">
               {secaoAtual.titulo}
             </h2>
 
-            <p className="mt-1 text-sm text-[#FFFFFF]">
+            <p className="mt-1 text-sm text-[#85877E]">
               {secaoAtual.descricao}
             </p>
           </div>
+
         </div>
 
-        {/* ================================================
-            CARDS DOS INDICADORES
-        ================================================ */}
+        {/* CARDS DOS INDICADORES */}
 
-        <div
-          className="
-            mt-7
-            grid
-            grid-cols-1
-            gap-4
-            md:grid-cols-3
-          "
-        >
-          {/* TOTAL */}
+        <div className="mt-7 grid grid-cols-1 gap-4 md:grid-cols-3">
 
           <ResumoItem
-            icone={
-              selecionado === "condominios" ? (
-                <Building2 className="h-6 w-6" />
-              ) : selecionado === "chamados" ? (
-                <Headset className="h-6 w-6" />
-              ) : selecionado === "moradores" ? (
-                <Users className="h-6 w-6" />
-              ) : (
-                <ShieldCheck className="h-6 w-6" />
-              )
-            }
+            icone={<IconeSecao className="h-6 w-6" />}
             titulo="Total"
             valor={
               carregando
                 ? "--"
                 : dadosSecao?.total ?? 0
             }
+            cor="verde"
           />
 
-          {/* ATIVOS / RESPONDIDOS */}
-
           <ResumoItem
-            icone={
-              <CheckCircle2 className="h-6 w-6" />
-            }
+            icone={<CheckCircle2 className="h-6 w-6" />}
             titulo={
               selecionado === "chamados"
                 ? "Respondidos"
@@ -522,12 +439,11 @@ export default function MinhaArea() {
               carregando
                 ? "--"
                 : selecionado === "chamados"
-                ? dadosSecao?.respondidos ?? 0
-                : dadosSecao?.ativos ?? 0
+                  ? dadosSecao?.respondidos ?? 0
+                  : dadosSecao?.ativos ?? 0
             }
+            cor="verde"
           />
-
-          {/* INATIVOS / AGUARDANDO */}
 
           <ResumoItem
             icone={
@@ -546,10 +462,12 @@ export default function MinhaArea() {
               carregando
                 ? "--"
                 : selecionado === "chamados"
-                ? dadosSecao?.aguardando ?? 0
-                : dadosSecao?.inativos ?? 0
+                  ? dadosSecao?.aguardando ?? 0
+                  : dadosSecao?.inativos ?? 0
             }
+            cor="laranja"
           />
+
         </div>
       </section>
 
@@ -557,106 +475,106 @@ export default function MinhaArea() {
           ATIVIDADE RECENTE
       ================================================== */}
 
-      <section
-        className="
-          rounded-3xl
-          border
-          border-white/15
-          bg-white/20
-          p-6
-          shadow-[0_10px_35px_rgba(20,30,25,0.12)]
-          backdrop-blur-2xl
-        "
-      >
-        <div>
-          <h2
-            className="
-              text-xl
-              font-semibold
-              text-[#FFFFFF]
-            "
-          >
-            Atividade recente
-          </h2>
+      <section className="rounded-[25px] border border-[#EAE4DB] bg-white p-5 shadow-[0_8px_28px_rgba(55,55,45,0.045)] sm:p-6">
 
-          <p className="mt-1 text-sm text-[#FFFFFF]">
-            Ações recentes realizadas na plataforma.
-          </p>
+        <div className="flex items-center gap-3">
+
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#FBF0E5] text-[#D9823B]">
+            <Clock3 className="h-5 w-5" />
+          </div>
+
+          <div>
+            <h2 className="text-lg font-semibold text-[#30382F]">
+              Atividade recente
+            </h2>
+
+            <p className="mt-1 text-sm text-[#85877E]">
+              Ações recentes realizadas na plataforma.
+            </p>
+          </div>
+
         </div>
 
-        <div
-          className="
-            mt-7
-            flex
-            min-h-[100px]
-            items-center
-            justify-center
-          "
-        >
-          <p className="text-sm text-[#FFFFFF]">
+        <div className="mt-6 flex min-h-[110px] flex-col items-center justify-center rounded-2xl bg-[#F8F6F1] px-4 py-6 text-center">
+
+          <div className="flex h-11 w-11 items-center justify-center rounded-full bg-white text-[#9A9B90]">
+            <Clock3 className="h-5 w-5" />
+          </div>
+
+          <p className="mt-3 text-sm font-medium text-[#62695E]">
             Nenhuma atividade registrada ainda.
           </p>
+
+          <p className="mt-1 text-xs text-[#92938A]">
+            As atividades aparecerão aqui quando forem registradas.
+          </p>
+
         </div>
+
       </section>
+
     </div>
   );
 }
 
-/* =========================================================
+/* ======================================================
    CARD INDIVIDUAL DOS INDICADORES
-========================================================= */
+====================================================== */
 
 function ResumoItem({
   icone,
   titulo,
   valor,
+  cor = "verde",
 }) {
+  const estilo =
+    cor === "laranja"
+      ? {
+          fundo: "bg-[#FBF0E5]",
+          icone: "text-[#D9823B]",
+          borda: "border-l-[#E98536]",
+        }
+      : {
+          fundo: "bg-[#EDF2E9]",
+          icone: "text-[#71896F]",
+          borda: "border-l-[#71896F]",
+        };
+
   return (
     <div
-      className="
+      className={`
         flex
-        min-h-[110px]
+        min-h-[112px]
         items-center
         gap-4
         rounded-2xl
-        bg-[#6F9272]
+        border
+        border-[#EAE4DB]
+        border-l-[3px]
+        ${estilo.borda}
+        bg-[#FFFEFC]
         px-5
         py-5
-        text-[#FFFFFF]
-        shadow-[0_8px_22px_rgba(111,146,114,0.16)]
-        transition-all
-        duration-300
-        hover:bg-[#5C7D60]
-      "
+        shadow-[0_5px_18px_rgba(55,55,45,0.035)]
+        transition-shadow
+        duration-200
+        hover:shadow-[0_9px_24px_rgba(55,55,45,0.07)]
+      `}
     >
-      <div className="shrink-0 text-[#FFFFFF]">
+      <div className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl ${estilo.fundo} ${estilo.icone}`}>
         {icone}
       </div>
 
-      <div>
-        <span
-          className="
-            block
-            text-[14px]
-            font-medium
-            text-[#FFFFFF]
-          "
-        >
+      <div className="min-w-0">
+
+        <span className="block text-sm font-medium text-[#73796F]">
           {titulo}
         </span>
 
-        <strong
-          className="
-            mt-2
-            block
-            text-3xl
-            font-semibold
-            leading-none
-            text-[#FFFFFF]
-          "
-        >
+        <strong className="mt-2 block text-3xl font-bold leading-none tracking-tight text-[#30382F] tabular-nums">
           {valor}
         </strong>
+
       </div>
     </div>
   );

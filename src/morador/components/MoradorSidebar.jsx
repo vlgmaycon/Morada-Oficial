@@ -1,10 +1,11 @@
+
 import React from "react";
 import { NavLink, useNavigate } from "react-router-dom";
 
 import {
   Home,
-  CreditCard,
-  KeyRound,
+  Barcode,
+  UsersRound,
   Package,
   Megaphone,
   CalendarDays,
@@ -16,6 +17,10 @@ import {
 import useAuth from "@/auth/AuthContext";
 import logoMorador from "@/assets/logo-morada-morador.png";
 
+/* =========================================================
+   MENU DO MORADOR
+========================================================= */
+
 const items = [
   {
     path: "/morador",
@@ -26,12 +31,12 @@ const items = [
   {
     path: "/morador/boletos",
     label: "Boletos",
-    icon: CreditCard,
+    icon: Barcode,
   },
   {
     path: "/morador/visitantes",
     label: "Visitantes",
-    icon: KeyRound,
+    icon: UsersRound,
   },
   {
     path: "/morador/entregas",
@@ -60,9 +65,17 @@ const items = [
   },
 ];
 
+/* =========================================================
+   SIDEBAR DO MORADOR
+========================================================= */
+
 export default function Sidebar() {
   const navigate = useNavigate();
   const { logout } = useAuth();
+
+  /* =======================================================
+     SAIR DA PLATAFORMA
+  ======================================================= */
 
   function handleLogout() {
     logout();
@@ -71,6 +84,10 @@ export default function Sidebar() {
       replace: true,
     });
   }
+
+  /* =======================================================
+     RENDERIZAÇÃO
+  ======================================================= */
 
   return (
     <aside
@@ -86,29 +103,12 @@ export default function Sidebar() {
         overflow-hidden
         rounded-[28px]
         border
-        border-white/10
-        bg-[#2A3530]/45
-        backdrop-blur-2xl
-        shadow-[0_18px_50px_rgba(0,0,0,0.20)]
+        border-[#E8E1D7]
+        bg-[#FBF8F2]
+        shadow-[0_10px_35px_rgba(66,65,48,0.08)]
         lg:flex
       "
     >
-      {/* =====================================================
-          EFEITO DE VIDRO
-      ===================================================== */}
-
-      <div
-        className="
-          pointer-events-none
-          absolute
-          inset-0
-          bg-gradient-to-b
-          from-white/[0.08]
-          via-white/[0.02]
-          to-black/[0.12]
-        "
-      />
-
       {/* =====================================================
           LOGO
       ===================================================== */}
@@ -116,31 +116,31 @@ export default function Sidebar() {
       <div
         className="
           relative
-          shrink-0
           flex
+          shrink-0
           justify-center
-          px-4
+          px-2
           pt-5
           pb-7
         "
       >
         <img
           src={logoMorador}
-          alt="Morada"
+          alt="Morada Oficial - Morador"
           className="
             w-full
-            max-w-[235px]
+            max-w-[250px]
             object-contain
-            drop-shadow-[0_8px_22px_rgba(0,0,0,0.28)]
           "
         />
       </div>
 
       {/* =====================================================
-          MENU
+          MENU PRINCIPAL
       ===================================================== */}
 
       <nav
+        aria-label="Menu principal do Morador"
         className="
           relative
           flex-1
@@ -162,48 +162,59 @@ export default function Sidebar() {
                 isActive
                   ? `
                     flex
-                    w-full
+                    min-h-[50px]
                     items-center
                     gap-4
                     rounded-xl
-                    bg-[#89A58F]
+                    bg-[#71896F]
                     px-4
                     py-3
-                    text-[13px]
+                    text-[14px]
                     font-semibold
                     text-white
-                    shadow-[0_8px_22px_rgba(137,165,143,0.18)]
-                    transition-all
-                    duration-300
+                    shadow-[0_5px_14px_rgba(89,119,88,0.13)]
+                    transition-colors
+                    duration-200
                   `
                   : `
                     flex
-                    w-full
+                    min-h-[50px]
                     items-center
                     gap-4
                     rounded-xl
                     px-4
                     py-3
-                    text-[13px]
+                    text-[14px]
                     font-medium
-                    text-white/80
-                    transition-all
-                    duration-300
-                    hover:bg-white/[0.07]
-                    hover:text-white
+                    text-[#505B50]
+                    transition-colors
+                    duration-200
+                    hover:bg-[#EEF0E8]
+                    hover:text-[#526D53]
                   `
               }
             >
-              <Icon
-                className="
-                  h-[20px]
-                  w-[20px]
-                  shrink-0
-                "
-                strokeWidth={1.8}
-              />
+              {({ isActive }) => (
+                <>
+                  <Icon
+                    className={`
+                      h-[22px]
+                      w-[22px]
+                      shrink-0
+                      ${
+                        isActive
+                          ? "text-white"
+                          : "text-[#71846F]"
+                      }
+                    `}
+                    strokeWidth={1.8}
+                  />
 
-              <span>{item.label}</span>
+                  <span>
+                    {item.label}
+                  </span>
+                </>
+              )}
             </NavLink>
           );
         })}
@@ -217,8 +228,10 @@ export default function Sidebar() {
         className="
           relative
           shrink-0
+          border-t
+          border-[#E8E1D7]
           px-4
-          py-5
+          py-4
         "
       >
         <button
@@ -226,30 +239,36 @@ export default function Sidebar() {
           onClick={handleLogout}
           className="
             flex
+            min-h-[48px]
             w-full
             items-center
-            justify-center
-            gap-2
+            gap-4
             rounded-xl
-            bg-[#89A58F]
             px-4
             py-3
-            text-[13px]
-            font-semibold
-            text-white
-            shadow-[0_8px_22px_rgba(137,165,143,0.14)]
-            transition-all
-            duration-300
-            hover:bg-[#78967F]
-            active:scale-[0.98]
+            text-left
+            text-[14px]
+            font-medium
+            text-[#505B50]
+            transition-colors
+            duration-200
+            hover:bg-[#F0EBE3]
+            hover:text-[#A56A3B]
           "
         >
           <LogOut
-            className="h-4 w-4"
+            className="
+              h-[20px]
+              w-[20px]
+              shrink-0
+              text-[#788477]
+            "
             strokeWidth={1.8}
           />
 
-          <span>Sair</span>
+          <span>
+            Sair
+          </span>
         </button>
       </div>
     </aside>

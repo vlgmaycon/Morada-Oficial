@@ -2,14 +2,18 @@
 import React, { useEffect, useState } from "react";
 
 import { collection, getDocs } from "firebase/firestore";
+import {
+  browserLocalPersistence,
+  browserSessionPersistence,
+  setPersistence,
+} from "firebase/auth";
 
 import {
+  ArrowRight,
   Building2,
   Eye,
   EyeOff,
   Loader2,
-  LogIn,
-  Mail,
   LockKeyhole,
   UserRound,
 } from "lucide-react";
@@ -17,9 +21,10 @@ import {
 import { Link, useNavigate } from "react-router-dom";
 
 import useAuth from "@/auth/AuthContext";
-import { db } from "@/auth/firebase";
+import { auth, db } from "@/auth/firebase";
 
-import fundoLogin from "@/assets/fundo-morada-login.png";
+import fundoLogin from "@/assets/fundo-morada-login-novo.png";
+import logoMorada from "@/assets/logo-morada-login-app.png";
 
 /* =========================================================
    FORMATAÇÃO
@@ -137,6 +142,7 @@ export default function Login() {
   const [identificador, setIdentificador] = useState("");
   const [password, setPassword] = useState("");
   const [mostrarSenha, setMostrarSenha] = useState(false);
+  const [lembrarMe, setLembrarMe] = useState(false);
 
   const [condominio, setCondominio] = useState("");
   const [condominioSelecionado, setCondominioSelecionado] =
@@ -145,17 +151,41 @@ export default function Login() {
   const [condominios, setCondominios] = useState([]);
   const [carregandoCondominios, setCarregandoCondominios] =
     useState(true);
-  const [condominiosCarregados, setCondominiosCarregados] =
-    useState(false);
   const [erroCondominios, setErroCondominios] = useState("");
 
   const [erro, setErro] = useState("");
   const [carregando, setCarregando] = useState(false);
 
   /* =======================================================
-     CARREGAR CATÁLOGO PÚBLICO UMA VEZ
-     Evita interromper a consulta ao alterar o estado
-     de carregamento.
+     MANTER A TELA FIXA
+  ======================================================= */
+
+  useEffect(() => {
+    const html = document.documentElement;
+    const body = document.body;
+
+    const estilosAnteriores = {
+      htmlOverflow: html.style.overflow,
+      bodyOverflow: body.style.overflow,
+      bodyPosition: body.style.position,
+      bodyWidth: body.style.width,
+    };
+
+    html.style.overflow = "hidden";
+    body.style.overflow = "hidden";
+    body.style.position = "fixed";
+    body.style.width = "100%";
+
+    return () => {
+      html.style.overflow = estilosAnteriores.htmlOverflow;
+      body.style.overflow = estilosAnteriores.bodyOverflow;
+      body.style.position = estilosAnteriores.bodyPosition;
+      body.style.width = estilosAnteriores.bodyWidth;
+    };
+  }, []);
+
+  /* =======================================================
+     CARREGAR CATÁLOGO PÚBLICO
   ======================================================= */
 
   useEffect(() => {
@@ -191,7 +221,6 @@ export default function Login() {
         );
 
         setCondominios(lista);
-        setCondominiosCarregados(true);
       } catch (error) {
         console.error(
           "[LOGIN] Erro ao carregar catálogo:",
@@ -200,7 +229,7 @@ export default function Login() {
 
         if (ativo) {
           setErroCondominios(
-            "Não foi possível carregar os condomínios. Verifique a conexão e as regras do Firestore."
+            "Não foi possível carregar os condomínios. Verifique sua conexão."
           );
         }
       } finally {
@@ -218,7 +247,7 @@ export default function Login() {
   }, []);
 
   /* =======================================================
-     SUGESTÕES
+     SUGESTÕES DE CONDOMÍNIO
   ======================================================= */
 
   const termoCondominio = condominio.trim().toLowerCase();
@@ -286,6 +315,13 @@ export default function Login() {
     setCarregando(true);
 
     try {
+      await setPersistence(
+        auth,
+        lembrarMe
+          ? browserLocalPersistence
+          : browserSessionPersistence
+      );
+
       const conta = await login(
         identificador,
         password,
@@ -302,9 +338,7 @@ export default function Login() {
       const redirecionado = direcionarConta(conta);
 
       if (!redirecionado) {
-        setErro(
-          "Seu perfil não possui acesso ao aplicativo."
-        );
+        setErro("Seu perfil não possui acesso ao aplicativo.");
       }
     } catch (error) {
       console.error(
@@ -318,293 +352,273 @@ export default function Login() {
     }
   }
 
-  /* =======================================================
-     RENDER
-  ======================================================= */
+  /* =========================================================
+     RENDERIZAÇÃO
+  ========================================================= */
 
   return (
-    <div className="relative min-h-[100dvh] overflow-hidden bg-[#18241F]">
-      {/* FUNDO */}
-
-      <div
-        className="absolute inset-0 bg-cover bg-center bg-no-repeat"
-        style={{ backgroundImage: `url(${fundoLogin})` }}
+    <main
+      id="morada-login-root"
+      className="fixed inset-0 isolate h-[100dvh] w-full overflow-hidden overscroll-none bg-[#F8F0E8] text-[#304438]"
+    >
+      <img
+        id="morada-login-fundo"
+        src={fundoLogin}
+        alt="Condomínio residencial"
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 z-0 h-full w-full object-cover object-center"
+        fetchPriority="high"
       />
 
-      {/* CONTEÚDO */}
-
-      <div className="relative z-10 min-h-[100dvh] w-full px-5 py-8 sm:px-8 lg:px-12 xl:px-20">
-        <div className="mx-auto flex min-h-[calc(100dvh-4rem)] w-full max-w-[1500px] flex-col justify-center gap-10 lg:flex-row lg:items-center lg:justify-between lg:gap-16">
-          {/* PAINEL DE LOGIN */}
-
-          <div className="ml-auto flex w-full justify-center lg:w-[48%] lg:justify-end">
-            <div className="w-full max-w-[500px] rounded-[30px] border border-white/15 bg-black/10 p-6 shadow-[0_25px_80px_rgba(0,0,0,0.18)] backdrop-blur-2xl sm:p-8 lg:p-9">
-              <div className="mb-7">
-                <h1 className="text-3xl font-bold tracking-tight text-white sm:text-4xl">
-                  Bem-vindo
-                </h1>
-
-                <p className="mt-2 text-sm text-white/65">
-                  Faça login para continuar.
-                </p>
+      <div
+        id="morada-login-conteudo"
+        className="absolute inset-0 z-10 flex h-full w-full items-center justify-center overflow-hidden px-4 sm:px-8 lg:justify-end lg:px-14 xl:px-20"
+      >
+        <div
+          id="morada-login-coluna"
+          className="w-full max-w-[580px] lg:mr-[2vw]"
+        >
+          <section
+            id="morada-login-card"
+            className="w-full rounded-[28px] border border-[#EADFD3] bg-[#F8F0E8]/95 p-6 shadow-[0_20px_60px_rgba(77,62,43,0.16)] backdrop-blur-2xl sm:rounded-[32px] sm:p-9 lg:p-10"
+          >
+            <div className="mb-5 flex flex-col items-center text-center sm:mb-6">
+              <div className="relative mb-5 h-[min(155px,calc((100vw_-_80px)_/_2))] w-full sm:h-[170px] lg:h-[185px]">
+                <img
+                  src={logoMorada}
+                  alt="Morada Oficial"
+                  className="absolute left-1/2 top-1/2 h-full w-[calc(100%+16px)] max-w-[520px] -translate-x-1/2 -translate-y-1/2 object-contain"
+                />
               </div>
 
-              {erro && (
-                <div
-                  role="alert"
-                  className="mb-5 rounded-2xl border border-white/10 bg-[#B85C4E]/75 px-4 py-3 text-sm leading-5 text-white backdrop-blur-md"
+              <h1 className="text-[27px] font-semibold leading-tight tracking-tight text-[#304438] sm:text-[30px]">
+                Acesse sua conta
+              </h1>
+            </div>
+
+            {erro && (
+              <div
+                role="alert"
+                className="mb-4 rounded-2xl border border-[#B96B5D]/20 bg-[#B96B5D]/10 px-4 py-3 text-sm leading-5 text-[#934D43]"
+              >
+                {erro}
+              </div>
+            )}
+
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <div>
+                <div className="relative">
+                  <UserRound className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-[#829286]" />
+
+                  <input
+                    id="identificador"
+                    type="text"
+                    placeholder="CPF ou E-mail"
+                    aria-label="CPF ou E-mail"
+                    value={identificador}
+                    onChange={(evento) => {
+                      setIdentificador(
+                        formatarIdentificador(evento.target.value)
+                      );
+                      setErro("");
+                    }}
+                    className="w-full rounded-2xl border border-[#D5DED5] bg-white/75 py-3.5 pl-12 pr-4 text-sm text-[#304438] outline-none transition-all placeholder:text-[#9AA69C] focus:border-[#829B83] focus:bg-white focus:ring-4 focus:ring-[#829B83]/10 disabled:cursor-not-allowed disabled:opacity-60"
+                    autoComplete="username"
+                    inputMode="text"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    required
+                    disabled={carregando}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <div className="relative">
+                  <LockKeyhole className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-[#829286]" />
+
+                  <input
+                    id="password"
+                    type={mostrarSenha ? "text" : "password"}
+                    placeholder="Senha"
+                    aria-label="Senha"
+                    value={password}
+                    onChange={(evento) => {
+                      setPassword(evento.target.value);
+                      setErro("");
+                    }}
+                    className="w-full rounded-2xl border border-[#D5DED5] bg-white/75 py-3.5 pl-12 pr-12 text-sm text-[#304438] outline-none transition-all placeholder:text-[#9AA69C] focus:border-[#829B83] focus:bg-white focus:ring-4 focus:ring-[#829B83]/10 disabled:cursor-not-allowed disabled:opacity-60"
+                    autoComplete="current-password"
+                    required
+                    disabled={carregando}
+                  />
+
+                  <button
+                    type="button"
+                    onClick={() => setMostrarSenha((valor) => !valor)}
+                    disabled={carregando}
+                    className="absolute right-3 top-1/2 flex -translate-y-1/2 items-center justify-center rounded-xl p-2 text-[#829286] transition-all hover:bg-[#829B83]/10 hover:text-[#405F49] disabled:opacity-50"
+                    aria-label={
+                      mostrarSenha ? "Ocultar senha" : "Mostrar senha"
+                    }
+                  >
+                    {mostrarSenha ? (
+                      <EyeOff className="h-5 w-5" />
+                    ) : (
+                      <Eye className="h-5 w-5" />
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              <div className="relative">
+                <label
+                  htmlFor="condominio"
+                  className="mb-2 block text-sm font-medium text-[#405347]"
                 >
-                  {erro}
-                </div>
-              )}
-
-              <form onSubmit={handleSubmit} className="space-y-5">
-                {/* CPF OU E-MAIL */}
-
-                <div>
-                  <label
-                    htmlFor="identificador"
-                    className="mb-2 block text-sm font-medium text-white"
-                  >
-                    CPF ou e-mail
-                  </label>
-
-                  <div className="relative">
-                    <UserRound className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-white/50" />
-
-                    <input
-                      id="identificador"
-                      type="text"
-                      placeholder="Digite seu CPF ou e-mail"
-                      value={identificador}
-                      onChange={(evento) => {
-                        setIdentificador(
-                          formatarIdentificador(evento.target.value)
-                        );
-                        setErro("");
-                      }}
-                      className="w-full rounded-2xl border border-white/20 bg-white/[0.08] py-3.5 pl-12 pr-4 text-sm text-white outline-none transition-all placeholder:text-white/40 focus:border-white/40 focus:bg-white/[0.12] focus:ring-2 focus:ring-white/10 disabled:cursor-not-allowed disabled:opacity-60"
-                      autoComplete="username"
-                      inputMode={
-                        /[a-zA-Z@]/.test(identificador)
-                          ? "email"
-                          : "numeric"
-                      }
-                      required
-                      disabled={carregando}
-                    />
-                  </div>
-                </div>
-
-                {/* SENHA */}
-
-                <div>
-                  <label
-                    htmlFor="password"
-                    className="mb-2 block text-sm font-medium text-white"
-                  >
-                    Senha
-                  </label>
-
-                  <div className="relative">
-                    <LockKeyhole className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-white/50" />
-
-                    <input
-                      id="password"
-                      type={mostrarSenha ? "text" : "password"}
-                      placeholder="Digite sua senha"
-                      value={password}
-                      onChange={(evento) => {
-                        setPassword(evento.target.value);
-                        setErro("");
-                      }}
-                      className="w-full rounded-2xl border border-white/20 bg-white/[0.08] py-3.5 pl-12 pr-12 text-sm text-white outline-none transition-all placeholder:text-white/40 focus:border-white/40 focus:bg-white/[0.12] focus:ring-2 focus:ring-white/10 disabled:cursor-not-allowed disabled:opacity-60"
-                      autoComplete="current-password"
-                      required
-                      disabled={carregando}
-                    />
-
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setMostrarSenha((valor) => !valor)
-                      }
-                      disabled={carregando}
-                      className="absolute right-3 top-1/2 flex -translate-y-1/2 items-center justify-center rounded-xl p-2 text-white/55 transition-all hover:bg-white/10 hover:text-white disabled:opacity-50"
-                      aria-label={
-                        mostrarSenha ? "Ocultar senha" : "Mostrar senha"
-                      }
-                    >
-                      {mostrarSenha ? (
-                        <EyeOff className="h-5 w-5" />
-                      ) : (
-                        <Eye className="h-5 w-5" />
-                      )}
-                    </button>
-                  </div>
-
-                  <p className="mt-2 text-xs leading-5 text-white/50">
-                    Moradores podem utilizar o CPF cadastrado como
-                    identificador. Administradores devem entrar com
-                    o e-mail do responsável.
-                  </p>
-                </div>
-
-                {/* CONDOMÍNIO */}
+                  Condomínio
+                </label>
 
                 <div className="relative">
-                  <label
-                    htmlFor="condominio"
-                    className="mb-2 block text-sm font-medium text-white"
-                  >
-                    Condomínio
-                    <span className="ml-1 font-normal text-white/45">
-                      (obrigatório, exceto para Super Admin)
-                    </span>
-                  </label>
+                  <Building2 className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-[#829286]" />
 
-                  <div className="relative">
-                    <Building2 className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-white/50" />
+                  <input
+                    id="condominio"
+                    type="text"
+                    placeholder="Digite o nome do condomínio"
+                    value={condominio}
+                    onChange={(evento) => {
+                      setCondominio(evento.target.value);
+                      setCondominioSelecionado(null);
+                      setErro("");
+                    }}
+                    className="w-full rounded-2xl border border-[#D5DED5] bg-white/75 py-3.5 pl-12 pr-4 text-sm text-[#304438] outline-none transition-all placeholder:text-[#9AA69C] focus:border-[#829B83] focus:bg-white focus:ring-4 focus:ring-[#829B83]/10 disabled:cursor-not-allowed disabled:opacity-60"
+                    disabled={carregando}
+                    autoComplete="off"
+                  />
+                </div>
 
-                    <input
-                      id="condominio"
-                      type="text"
-                      placeholder="Digite o nome do condomínio"
-                      value={condominio}
-                      onChange={(evento) => {
-                        setCondominio(evento.target.value);
-                        setCondominioSelecionado(null);
-                        setErro("");
-                      }}
-                      className="w-full rounded-2xl border border-white/20 bg-white/[0.08] py-3.5 pl-12 pr-4 text-sm text-white outline-none transition-all placeholder:text-white/40 focus:border-white/40 focus:bg-white/[0.12] focus:ring-2 focus:ring-white/10 disabled:cursor-not-allowed disabled:opacity-60"
-                      disabled={carregando}
-                      autoComplete="off"
-                    />
+                {carregandoCondominios && termoCondominio && (
+                  <div className="mt-2 flex items-center gap-2 text-xs text-[#829087]">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-[#66816C]" />
+                    Carregando condomínios...
                   </div>
+                )}
 
-                  {carregandoCondominios && termoCondominio && (
-                    <div className="mt-2 flex items-center gap-2 text-xs text-white/55">
-                      <Loader2 className="h-3.5 w-3.5 animate-spin text-white" />
-                      Carregando condomínios...
-                    </div>
-                  )}
-
-                  {erroCondominios && (
-                    <p role="alert" className="mt-2 text-xs font-medium text-white/75">
-                      {erroCondominios}
-                    </p>
-                  )}
-
-                  {!condominioSelecionado &&
-                    termoCondominio.length > 0 &&
-                    !carregandoCondominios && (
-                      <div className="absolute left-0 right-0 z-30 mt-2 max-h-60 overflow-y-auto rounded-2xl border border-white/15 bg-[#26342E]/95 shadow-[0_20px_50px_rgba(0,0,0,0.25)] backdrop-blur-xl">
-                        {sugestoes.length > 0 ? (
-                          sugestoes.map((item) => (
-                            <button
-                              key={item.id}
-                              type="button"
-                              onClick={() => {
-                                setCondominio(item.nome);
-                                setCondominioSelecionado(item);
-                                setErro("");
-                              }}
-                              disabled={carregando}
-                              className="w-full border-b border-white/10 px-4 py-3.5 text-left transition-all last:border-b-0 hover:bg-white/10 disabled:opacity-60"
-                            >
-                              <div className="flex items-start gap-3">
-                                <Building2 className="mt-0.5 h-5 w-5 shrink-0 text-[#A8BFAB]" />
-
-                                <div className="min-w-0">
-                                  <p className="font-medium text-white">
-                                    {item.nome}
-                                  </p>
-
-                                  {item.endereco && (
-                                    <p className="mt-1 text-xs leading-5 text-white/50">
-                                      {item.endereco}
-                                    </p>
-                                  )}
-                                </div>
-                              </div>
-                            </button>
-                          ))
-                        ) : (
-                          <p className="p-4 text-sm text-white/55">
-                            Nenhum condomínio encontrado.
-                          </p>
-                        )}
-                      </div>
-                    )}
-
-                  {condominioSelecionado && (
-                    <div className="mt-3 rounded-2xl border border-white/10 bg-white/[0.08] p-3.5">
-                      <div className="flex items-start gap-3">
-                        <Building2 className="mt-0.5 h-5 w-5 shrink-0 text-[#A8BFAB]" />
-
-                        <div className="min-w-0">
-                          <p className="font-semibold text-white">
-                            {condominioSelecionado.nome}
-                          </p>
-
-                          {condominioSelecionado.endereco && (
-                            <p className="mt-1 text-sm leading-5 text-white/50">
-                              {condominioSelecionado.endereco}
-                            </p>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  )}
-
-                  {!condominioSelecionado && !condominio && (
-                    <p className="mt-2 text-xs leading-5 text-white/45">
-                      Selecione o condomínio vinculado à sua conta.
-                      O Super Admin é a única função que entra sem essa seleção.
-                    </p>
-                  )}
-                </div>
-
-                {/* ENTRAR */}
-
-                <button
-                  type="submit"
-                  disabled={carregando}
-                  className="mt-2 flex w-full items-center justify-center gap-2 rounded-2xl bg-[#6F8D7A] px-5 py-3.5 text-sm font-semibold text-white shadow-[0_10px_30px_rgba(111,141,122,0.22)] transition-all hover:bg-[#5F7D6A] hover:shadow-[0_14px_35px_rgba(111,141,122,0.28)] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  {carregando ? (
-                    <>
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                      Entrando...
-                    </>
-                  ) : (
-                    <>
-                      <LogIn className="h-4 w-4" />
-                      Entrar
-                    </>
-                  )}
-                </button>
-
-                <div className="text-center">
-                  <Link
-                    to="/forgot-password"
-                    className="text-sm text-white/65 transition hover:text-white hover:underline"
+                {erroCondominios && (
+                  <p
+                    role="alert"
+                    className="mt-2 text-xs font-medium text-[#A35D50]"
                   >
-                    Esqueci minha senha
+                    {erroCondominios}
+                  </p>
+                )}
+
+                {!condominioSelecionado &&
+                  termoCondominio.length > 0 &&
+                  !carregandoCondominios && (
+                    <div className="absolute left-0 right-0 z-30 mt-2 max-h-60 overflow-y-auto rounded-2xl border border-[#E0E6DE] bg-white/95 shadow-[0_18px_45px_rgba(35,55,42,0.15)] backdrop-blur-xl">
+                      {sugestoes.length > 0 ? (
+                        sugestoes.map((item) => (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => {
+                              setCondominio(item.nome);
+                              setCondominioSelecionado(item);
+                              setErro("");
+                            }}
+                            disabled={carregando}
+                            className="w-full border-b border-[#E9EDE8] px-4 py-3.5 text-left transition-all last:border-b-0 hover:bg-[#EEF3ED] disabled:opacity-60"
+                          >
+                            <div className="flex items-start gap-3">
+                              <Building2 className="mt-0.5 h-5 w-5 shrink-0 text-[#76917A]" />
+
+                              <div className="min-w-0">
+                                <p className="text-[15px] font-semibold leading-5 text-[#304438]">
+                                  {item.nome}
+                                </p>
+
+                                <p className="mt-1 text-xs leading-5 text-[#89958B]">
+                                  {item.endereco ||
+                                    "Endereço não informado no cadastro"}
+                                </p>
+                              </div>
+                            </div>
+                          </button>
+                        ))
+                      ) : (
+                        <p className="p-4 text-sm text-[#89958B]">
+                          Nenhum condomínio encontrado.
+                        </p>
+                      )}
+                    </div>
+                  )}
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 pt-1">
+                <label
+                  htmlFor="lembrar-me"
+                  className="inline-flex cursor-pointer items-center gap-2.5 text-sm text-[#647469]"
+                >
+                  <input
+                    id="lembrar-me"
+                    type="checkbox"
+                    checked={lembrarMe}
+                    onChange={(evento) =>
+                      setLembrarMe(evento.target.checked)
+                    }
+                    disabled={carregando}
+                    className="h-[17px] w-[17px] cursor-pointer rounded border-[#BCCABD] accent-[#587A61] focus:ring-2 focus:ring-[#829B83]/30"
+                  />
+                  <span>Lembrar-me</span>
+                </label>
+
+                <Link
+                  to="/forgot-password"
+                  className="text-sm font-medium text-[#66816C] transition hover:text-[#405F49] hover:underline"
+                >
+                  Esqueceu sua senha?
+                </Link>
+              </div>
+
+              <button
+                type="submit"
+                disabled={carregando}
+                className="mt-1 flex w-full items-center justify-center gap-3 rounded-2xl bg-[#587A61] px-5 py-4 text-sm font-semibold text-white shadow-[0_9px_25px_rgba(74,111,82,0.20)] transition-all hover:bg-[#496B52] hover:shadow-[0_12px_30px_rgba(74,111,82,0.27)] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {carregando ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Entrando...
+                  </>
+                ) : (
+                  <>
+                    Entrar
+                    <ArrowRight className="h-[18px] w-[18px]" />
+                  </>
+                )}
+              </button>
+
+              <div className="border-t border-[#DCE4DB] pt-5 text-center">
+                <p className="text-sm text-[#849087]">
+                  Primeiro acesso?{" "}
+                  <Link
+                    to="/register"
+                    className="font-semibold text-[#C27A3D] transition hover:text-[#A9622D] hover:underline"
+                  >
+                    Cadastre-se aqui
                   </Link>
-                </div>
-              </form>
-            </div>
-          </div>
+                </p>
+              </div>
+            </form>
+          </section>
+
+          <p className="mt-5 text-center text-xs text-[#718075] sm:mt-6">
+            Acesso seguro à plataforma Morada Oficial.
+          </p>
         </div>
       </div>
-
-      {/* RODAPÉ */}
-
-      <div className="absolute bottom-4 left-5 z-10 flex items-center gap-2 text-xs text-white/40 sm:left-8 lg:left-12 xl:left-20">
-        <Mail className="h-3.5 w-3.5" />
-        Acesso seguro à plataforma Morada.
-      </div>
-    </div>
+    </main>
   );
 }

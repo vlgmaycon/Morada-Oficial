@@ -34,10 +34,6 @@ function normalizarEmail(valor) {
   return String(valor || "").trim().toLowerCase();
 }
 
-function normalizarCPF(valor) {
-  return String(valor || "").replace(/\D/g, "");
-}
-
 function normalizarStatus(valor) {
   return String(valor || "")
     .trim()
@@ -102,10 +98,14 @@ function condominioEstaAtivo(condominio) {
 
 /* =========================================================
    IDENTIFICAR PERFIL DO USUÁRIO
+
+   O campo role tem prioridade, seguindo a regra do Worker.
+   Um perfil desconhecido nunca recebe acesso automático
+   de morador.
 ========================================================= */
 
 function obterPerfilUsuario(usuario) {
-  const perfil = usuario?.perfil || usuario?.role || "Morador";
+  const perfil = usuario?.role || usuario?.perfil || "";
   const perfilNormalizado = normalizarStatus(perfil);
 
   if (
@@ -143,7 +143,15 @@ function obterPerfilUsuario(usuario) {
     return "super_admin";
   }
 
-  return "morador";
+  if (
+    perfilNormalizado === "morador" ||
+    perfilNormalizado === "residente" ||
+    perfilNormalizado === "resident"
+  ) {
+    return "morador";
+  }
+
+  return "desconhecido";
 }
 
 function obterNomeUsuario(usuario) {
@@ -168,12 +176,20 @@ function obterCondominioNome(usuario, condominio) {
   );
 }
 
-const PERFIS_ADMINISTRATIVOS = [
-  "admin",
-  "sindico",
-  "portaria",
-  "financeiro",
-];
+/* =========================================================
+   DETECTAR TELA DE CADASTRO
+
+   Durante o primeiro cadastro, o Firebase Authentication
+   cria a sessão antes de o perfil ser gravado no Firestore.
+
+   Nesse momento, não podemos encerrar a sessão.
+========================================================= */
+
+function estaNaTelaCadastro() {
+  if (typeof window === "undefined") return false;
+
+  return window.location.pathname.replace(/\/+$/, "") === "/register";
+}
 
 /* =========================================================
    CRIAR CONTA DA SESSÃO
@@ -196,7 +212,7 @@ function criarContaDoUsuario(
     email: firebaseUser?.email || usuario?.email || "",
 
     role,
-    perfil: usuario?.perfil || role,
+    perfil: role,
 
     telefone: usuario?.telefone || "",
     cpf: usuario?.cpf || "",
@@ -232,7 +248,7 @@ function criarContaDoUsuario(
 ========================================================= */
 
 async function validarLoginPorCPF(cpfInformado, senha) {
-  const cpf = normalizarCPF(cpfInformado);
+  const cpf = String(cpfInformado || "").replace(/\D/g, "");
 
   if (cpf.length !== 11) {
     throw new Error("CPF ou senha incorretos.");
@@ -507,7 +523,25 @@ export function AuthProvider({ children }) {
             return;
           }
 
+          /*
+            ALTERAÇÃO IMPORTANTE:
+
+            Quando a pessoa acabou de autenticar para realizar
+            o cadastro, o perfil ainda pode não existir.
+
+            Enquanto estiver na tela /register, preservamos
+            a sessão para permitir que o Worker grave o perfil.
+
+            O acesso ao restante do aplicativo continua bloqueado,
+            pois user permanece null até o perfil existir.
+          */
+
           if (!usuarioEncontrado) {
+            if (estaNaTelaCadastro()) {
+              setUser(null);
+              return;
+            }
+
             await bloquearAcesso();
             return;
           }
@@ -848,6 +882,12 @@ export function AuthProvider({ children }) {
 
       const role = obterPerfilUsuario(dados);
 
+      if (role === "desconhecido") {
+        throw new Error(
+          "O perfil desta conta não está configurado corretamente."
+        );
+      }
+
       /* ===============================================
          SUPER ADMIN
       =============================================== */
@@ -925,7 +965,9 @@ export function AuthProvider({ children }) {
       }
 
       if (!condominioEstaAtivo(condominioEncontrado)) {
-        throw new Error("Este condomínio está inativo ou arquivado.");
+        throw new Error(
+          "Este condomínio está inativo ou arquivado."
+        );
       }
 
       /* ===============================================
